@@ -94,7 +94,7 @@ td code{white-space:nowrap}
 <h2 id="endpoints">Endpoints</h2>
 
 <div class="ep"><span class="m">GET</span><code>/api/v1/alerts</code></div>
-<p>The rated alert list, the same data as the Alerts tab. Ratings, KEV deadlines, EPSS and government advisory boosts are already applied.</p>
+<p>The rated alert list, the same data as the All vendors tab. Ratings, KEV deadlines, EPSS and government advisory boosts are already applied.</p>
 <div class="scroll"><table>
 <tr><th>Parameter</th><th>Example</th><th>What it does</th></tr>
 <tr><td><code>days</code></td><td><code>7</code></td><td>Window: 1, 3, 7, 14 or 30. Default 7.</td></tr>
@@ -127,7 +127,7 @@ td code{white-space:nowrap}
 </table></div>
 
 <div class="ep"><span class="m">GET</span><code>/api/v1/patch-tuesday</code></div>
-<p>Microsoft's monthly release with updates grouped by application, what each KB replaces, whether it was superseded later in the month, restart needs, and the CVE list. Azure Linux package CVEs are left out.</p>
+<p>The same data as the Microsoft tab: Microsoft's monthly release with updates grouped by application, what each KB replaces, whether it was superseded later in the month, restart needs, and the CVE list. Azure Linux package CVEs are left out.</p>
 <div class="scroll"><table>
 <tr><th>Parameter</th><th>Example</th><th>What it does</th></tr>
 <tr><td><code>month</code></td><td><code>2026-Dec</code></td><td>Release month. Default is the latest released.</td></tr>

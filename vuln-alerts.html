@@ -45,7 +45,7 @@ h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 <div class="wrap">
 <h1>Vulnerability Alerts</h1>
 <p class="sub">Recent CVEs and newly exploited vulnerabilities, rated by real-world risk. Pulled live from CISA KEV, NVD, FIRST EPSS, Microsoft and vendor/NCSC advisory feeds. Your inventory and notes never leave this device.</p>
-<div class="tabs"><button class="tab on" id="tabA">Alerts</button><button class="tab" id="tabP">Patch Tuesday</button><button class="tab" id="tabV">Advisories</button></div>
+<div class="tabs"><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab" id="tabV" title="Vendor, government and news advisories">Advisories</button></div>
 
 <div id="viewA">
 <style>
@@ -100,7 +100,7 @@ details.opts summary{cursor:pointer;font-weight:600}
     <div class="f"><label>Auto-refresh and alerts</label>
       <label class="ck"><input type="checkbox" id="autoRef"> Auto-refresh every 60 minutes while open</label>
       <label class="ck"><input type="checkbox" id="notify"> Desktop notification for new ACT NOW alerts in my stack</label></div>
-    <div class="f"><label>API and integrations</label><div class="row"><a class="btn" href="api-docs.html" style="display:inline-flex;align-items:center;text-decoration:none">Connect to the API &rarr;</a></div><span class="hint">Use these alerts, advisories, Patch Tuesday data and inventory matching from scripts, RMM, PSA or other apps.</span></div>
+    <div class="f"><label>API and integrations</label><div class="row"><a class="btn" href="api-docs.html" style="display:inline-flex;align-items:center;text-decoration:none">Connect to the API &rarr;</a></div><span class="hint">Use the vendor alerts, Microsoft Patch Tuesday data, advisories and inventory matching from scripts, RMM, PSA or other apps.</span></div>
     <div class="f"><label>Dealt with notes backup</label>
       <div class="row"><button class="btn" id="expDone">Export</button><button class="btn" id="impDone">Import</button><input type="file" id="impFile" accept=".json" hidden></div>
       <span class="hint">Move ticket numbers and notes to another device or engineer. Import merges, newest wins.</span></div>
@@ -1538,7 +1538,7 @@ function showTab(v){
 }
 function route(){
   if (location.hash === "#noc"){ if (!NOC.on) nocOpen(); return; }
-  showTab(location.hash === "#patch-tuesday" ? "p" : location.hash === "#advisories" ? "v" : "a");
+  showTab(/^#(patch-tuesday|microsoft)$/.test(location.hash) ? "p" : location.hash === "#advisories" ? "v" : "a");
 }
 
 /* events */
@@ -1630,7 +1630,7 @@ $("notify").addEventListener("change", async () => {
 $("autoRef").addEventListener("change", () => LS.set("sw-vuln-auto", $("autoRef").checked ? "1" : ""));
 $("tabA").addEventListener("click", () => { history.replaceState(null, "", location.pathname); showTab("a"); });
 $("tabV").addEventListener("click", () => { history.replaceState(null, "", "#advisories"); showTab("v"); });
-$("tabP").addEventListener("click", () => { history.replaceState(null, "", "#patch-tuesday"); showTab("p"); });
+$("tabP").addEventListener("click", () => { history.replaceState(null, "", "#microsoft"); showTab("p"); });
 $("avQ").addEventListener("input", avRender);
 $("avCve").addEventListener("click", () => { AV.cve = !AV.cve; avRender(); });
 $("avGov").addEventListener("click", () => { AV.gov = !AV.gov; avRender(); });
