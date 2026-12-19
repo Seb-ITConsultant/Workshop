@@ -171,6 +171,17 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
 .section-who{font-size:.82rem;color:var(--muted);margin-top:5px;line-height:1.5}
 .section-divider{height:1px;background:var(--border);margin-top:10px;margin-bottom:16px}
 
+/* ── WHAT'S NEW ── */
+.whats-new{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--amber);border-radius:10px;padding:14px 20px;max-width:780px;margin-bottom:16px}
+.whats-new-title{font-size:.88rem;font-weight:700;color:var(--text);margin-bottom:8px}
+.whats-new ul{list-style:none;margin:0;padding:0}
+.whats-new li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:.8rem;color:var(--muted);line-height:1.6;padding:4px 0;border-top:1px solid var(--border)}
+.whats-new li:first-child{border-top:0}
+.whats-new .wn-date{font-family:var(--mono);font-size:.7rem;color:var(--faint);min-width:64px}
+.whats-new a{color:var(--acc);font-weight:600;text-decoration:none}
+.card{scroll-margin-top:90px}
+.card:target{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-lt)}
+
 /* ── CARD GRID ── */
 .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
@@ -209,7 +220,15 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
 <main>
   <div class="hero">
     <h1>Tools &amp; Resources</h1>
-    <p style="margin-bottom:16px;">A collection of standalone IT tools grouped by who they're built for. Everything runs entirely in your browser.</p>
+    <p style="margin-bottom:16px;">A collection of standalone IT tools grouped by who they're built for. Your data is processed entirely in your browser.</p>
+
+    <!-- What's new: add newest entries at the top -->
+    <div class="whats-new" id="whats-new">
+      <div class="whats-new-title">✨ What's new</div>
+      <ul>
+        <li><span class="wn-date">Dec 2026</span><span><strong style="color:var(--text2);">Seb's Vulnerability Alerts</strong>: live CVE, exploit and advisory feed (CISA KEV, NVD, EPSS, NCSC and vendor PSIRTs), rated by real-world risk, with inventory matching, ticket-ready emails, a NOC wall view and Patch Tuesday KBs. <a href="#vuln-alerts">See it below &darr;</a></span></li>
+      </ul>
+    </div>
 
     <!-- Privacy banner -->
     <div class="privacy-banner">
@@ -217,17 +236,18 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         🔒 Your data never leaves your browser
       </div>
       <div style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.6;">
-        Every tool on this site processes everything locally on your machine. There is no server, no database, no AI calls, no analytics and no accounts.
+        Every tool on this site processes your data locally on your machine. There is no database of your data, no AI calls, no analytics and no tracking.
         When you upload a file or enter data it stays in your browser tab and goes nowhere else. Close the tab and it's gone.
+        A few tools look up public information, such as CVE data, security advisories or DNS records, directly from public sources or through this site's own small API. Those requests only fetch public data: nothing you upload or type is ever sent.
         This makes these tools safe to use with real client data, PCAPs, config exports, and anything else you'd normally be cautious about pasting into an online tool.
       </div>
       <div class="privacy-pills">
-        <span class="privacy-pill"><span class="dot"></span>No uploads to any server</span>
-        <span class="privacy-pill"><span class="dot"></span>No AI or cloud processing</span>
+        <span class="privacy-pill"><span class="dot"></span>Your files are never uploaded</span>
+        <span class="privacy-pill"><span class="dot"></span>No AI processing</span>
         <span class="privacy-pill"><span class="dot"></span>Sign-in only controls access</span>
         <span class="privacy-pill"><span class="dot"></span>No analytics or tracking</span>
-        <span class="privacy-pill"><span class="dot"></span>No data stored anywhere</span>
-        <span class="privacy-pill"><span class="dot"></span>Works offline once loaded</span>
+        <span class="privacy-pill"><span class="dot"></span>None of your data stored server-side</span>
+        <span class="privacy-pill"><span class="dot"></span>Most tools work offline once loaded</span>
       </div>
     </div>
 
@@ -321,7 +341,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         <span class="card-tag tag-blue">DNS / Email</span>
       </a>
 
-      <a href="vuln-alerts.html" class="card">
+      <a href="vuln-alerts.html" class="card" id="vuln-alerts">
         <div class="card-top">
           <div class="card-icon" style="background:#fdf0ef">🚨</div>
           <div class="card-title">Seb's Vulnerability Alerts</div>
