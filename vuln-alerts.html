@@ -73,20 +73,14 @@ details.opts summary{cursor:pointer;font-weight:600}
   <div class="f"><label for="sort">Sort</label>
     <select id="sort"><option value="risk">Highest risk</option><option value="due">Due date</option><option value="new">Newest</option><option value="epss">EPSS</option><option value="cvss">CVSS</option><option value="inv">Most devices</option></select></div>
   <button class="btn pri" id="loadBtn">Refresh</button>
+  <button class="btn" id="setBtn" aria-label="Settings" title="Settings">&#9881; Settings</button>
 </div>
 
-<details class="opts" id="invBox">
-  <summary>Inventory match <span class="hint" id="invSum">(none loaded)</span></summary>
+<details class="opts" id="optsBox" hidden>
+  <summary>Settings</summary>
   <div class="optgrid">
-    <div class="f"><label for="invFile">Load software or device export (CSV or Excel)</label><input id="invFile" type="file" accept=".csv,.txt,.xlsx,.xls" style="padding:8px"><span class="hint">System Scout, PDQ or Lansweeper exports. Uses columns like Computer/Device, Software/Name/Product, Version, Publisher, Operating System. Kept in this browser only.</span></div>
-    <div class="f"><label>Status</label><div id="invStat" class="hint">No inventory loaded.</div><div class="row"><button class="btn" id="invClear">Clear inventory</button></div></div>
-  </div>
-</details>
-
-<details class="opts" id="optsBox">
-  <summary>Settings: watchlist, email, refresh, notes backup</summary>
-  <div class="optgrid">
-    <div class="f"><label for="watch">My stack watchlist (comma separated vendors or products)</label><input id="watch" type="text"><span class="hint">Matches get a STACK tag and appear first in the vendor row.</span></div>
+    <div class="f"><label>My stack</label><div class="hint" id="stackSum"></div><div class="row"><button class="btn" id="stackEdit2">Choose my stack</button></div><input id="watch" type="hidden"></div>
+    <div class="f" id="invBox"><label for="invFile">Inventory match <span class="hint" id="invSum">(none loaded)</span></label><input id="invFile" type="file" accept=".csv,.txt,.xlsx,.xls" style="padding:8px"><span class="hint" id="invStat">System Scout, PDQ or Lansweeper CSV or Excel export. Kept in this browser only.</span><div class="row"><button class="btn" id="invClear">Clear inventory</button></div></div>
     <div class="f"><label for="mailTo">Alert email address (ticket system or inbox)</label><input id="mailTo" type="email" placeholder="servicedesk@example.com"><span class="hint">Used by the Email buttons, opens your mail app ready to send.</span></div>
     <div class="f"><label for="nvdKey">NVD API key (optional, faster)</label><input id="nvdKey" type="password" autocomplete="off"><span class="hint">Free from nvd.nist.gov. Stored in this browser only.</span></div>
     <div class="f"><label>Auto-refresh and alerts</label>
@@ -145,23 +139,41 @@ details.opts summary{cursor:pointer;font-weight:600}
   <div class="lbbar"><i id="lbBar"></i></div>
   <div class="lbsteps" id="lbSteps"></div>
 </div>
-<div class="status" id="status"></div>
-<div class="prog" id="prog"></div>
+<details class="srcs"><summary class="prog" id="prog"></summary><div class="status" id="status"></div></details>
 <div class="tiers" id="tiers"></div>
+<style>
+.srcs summary{cursor:pointer;list-style:none}
+.srcs summary::-webkit-details-marker{display:none}
+.split{display:inline-flex}
+.split .chip:first-child{border-radius:999px 0 0 999px}
+.split .chip.ed{border-radius:0 999px 999px 0;border-left:0;padding:0 10px}
+.menu{position:relative;margin-left:auto}
+.menu summary{list-style:none;cursor:pointer}
+.menu summary::-webkit-details-marker{display:none}
+.menu .pop{position:absolute;right:0;top:44px;z-index:8;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:6px;display:grid;min-width:190px}
+.menu .pop button{border:0;background:none;text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer;font-size:14px;min-height:40px}
+.menu .pop button:hover{background:var(--chip)}
+#moreF{display:contents}
+#moreF[hidden]{display:none}
+details.legend summary{cursor:pointer;font-weight:600}
+</style>
 <div class="chips">
-  <button class="chip" id="fNew">New since last visit</button>
-  <button class="chip" id="fDue">Due soon or overdue</button>
-  <button class="chip" id="fInv">In my inventory</button>
-  <button class="chip" id="fStack">My stack only</button>
-  <button class="chip" id="fKev">Exploited (KEV)</button>
-  <button class="chip" id="fFix">Has fix info</button>
-  <button class="chip" id="fDone">Dealt with: collapsed</button>
-  <div class="tools">
-    <button class="btn" id="nocBtn">NOC mode</button>
-    <button class="btn" id="repBtn">Weekly report</button>
-    <button class="btn" id="digestBtn">Email digest</button>
-    <button class="btn" id="csvBtn">Copy CSV</button>
-  </div>
+  <button class="chip" id="fNew">New</button>
+  <button class="chip" id="fDue">Due soon</button>
+  <span class="split"><button class="chip" id="fStack">My stack</button><button class="chip ed" id="stackEdit" aria-label="Choose my stack" title="Choose my stack">&#9998;</button></span>
+  <button class="chip" id="fInv">In inventory</button>
+  <button class="chip ghost" id="moreBtnF">More filters</button>
+  <span id="moreF" hidden>
+    <button class="chip" id="fKev">Exploited (KEV)</button>
+    <button class="chip" id="fFix">Has fix info</button>
+    <button class="chip" id="fDone">Dealt with: collapsed</button>
+  </span>
+  <details class="menu" id="actMenu"><summary class="btn">Actions &#9662;</summary><div class="pop">
+    <button id="nocBtn">NOC wall mode</button>
+    <button id="repBtn">Weekly report</button>
+    <button id="digestBtn">Email digest</button>
+    <button id="csvBtn">Copy CSV</button>
+  </div></details>
   <span class="count" id="count"></span>
 </div>
 <div class="vrow"><span class="lbl">Vendors</span><input id="vq" type="search" placeholder="Find vendor" aria-label="Find vendor"><span id="vendors" style="display:contents"></span></div>
@@ -204,13 +216,13 @@ details.opts summary{cursor:pointer;font-weight:600}
 </style>
 <div class="list" id="list"><div class="skel"><div></div><div></div><div></div></div></div>
 <button class="btn more" id="moreBtn" hidden>Show more</button>
-<div class="legend">
+<details class="legend"><summary>How ratings and tags work</summary>
   <b>Ratings:</b> ACT NOW = on CISA KEV (exploited in the wild), or CVSS 9+ with EPSS 50%+. HIGH = CVSS 7+ or EPSS 10%+. MEDIUM = CVSS 4+ or EPSS 1%+. LOW = the rest, or not yet scored.<br>
   <b>EPSS</b> = probability of exploitation in the next 30 days. <b>KEV due</b> = CISA remediation deadline, a useful SLA guide. <b>NEW</b> = not seen on your previous visit.<br>
   <b>Inventory:</b> AFFECTS = installed version is inside the vulnerable range. POSSIBLY = product matched but version unknown or range not published. Always verify before closing.<br>
   <b>Advisories:</b> vendor PSIRT, NCSC and CISA feeds are matched to alerts by CVE. A CVE mentioned by NCSC or CISA is raised to at least HIGH.<br>
   Dealt with notes, inventory and settings are stored in this browser only. Sources: CISA KEV, NIST NVD CVE API 2.0, FIRST EPSS, Microsoft Security Response Center.
-</div>
+</details>
 </div>
 
 <div id="viewV" hidden>
@@ -225,9 +237,9 @@ details.opts summary{cursor:pointer;font-weight:600}
 </style>
 <div class="ptbar">
   <div class="f grow"><label for="avQ">Search</label><input id="avQ" type="search" placeholder="Title, CVE, product"></div>
-  <button class="chip" id="avCve">Mentions a CVE</button>
-  <button class="chip" id="avGov">NCSC and CISA only</button>
-  <button class="chip" id="avHit">Matches a loaded alert</button>
+  <button class="chip" id="avGov">NCSC and CISA</button>
+  <button class="chip" id="avHit">Matches my alerts</button>
+  <button class="chip" id="avCve" hidden>Mentions a CVE</button>
 </div>
 <div class="vrow" id="avSrc"></div>
 <div class="prog" id="avProg"></div>
@@ -248,11 +260,7 @@ details.opts summary{cursor:pointer;font-weight:600}
 <div class="ptbar">
   <div class="f"><label for="ptMonth">Release</label><select id="ptMonth"></select></div>
   <div class="f grow"><label for="ptQ">Search</label><input id="ptQ" type="search" placeholder="CVE, product, KB, title"></div>
-  <button class="chip" id="ptEx">Exploited</button>
-  <button class="chip" id="ptCrit">Critical</button>
-  <button class="chip" id="ptDis">Publicly disclosed</button>
-  <button class="btn" id="ptCopy">Copy summary</button>
-  <button class="btn" id="ptMail">Email summary</button>
+  <details class="menu"><summary class="btn">Share &#9662;</summary><div class="pop"><button id="ptCopy">Copy summary</button><button id="ptMail">Email summary</button></div></details>
 </div>
 <div class="prog" id="ptProg"></div>
 <div class="tiers" id="ptTiles"></div>
@@ -306,6 +314,23 @@ details.opts summary{cursor:pointer;font-weight:600}
   <div class="repBar"><button class="btn" id="repPrint">Print or save PDF</button><button class="btn" id="repCopy">Copy text</button><button class="btn" id="repMail">Email</button><button class="btn pri" id="repClose">Close</button></div>
   <div class="repIn" id="repBody"></div>
 </div>
+<style>
+#stackSheet{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+#stackSheet[hidden]{display:none}
+.sheet{background:var(--card);width:min(760px,100%);max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 18px 24px}
+@media(min-width:700px){#stackSheet{align-items:center}.sheet{border-radius:16px}}
+.sheet h2{margin:0 0 4px;font-size:22px}
+.sheet h4{margin:16px 0 8px;font-size:13px;color:var(--mute);font-weight:600}
+.sheet .grid{display:flex;flex-wrap:wrap;gap:6px}
+.sheet input[type=search]{width:100%;height:44px;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:0 12px;font-size:16px;margin-top:12px}
+.sheet .foot{display:flex;justify-content:space-between;gap:8px;margin-top:18px;position:sticky;bottom:-24px;background:var(--card);padding:10px 0}
+</style>
+<div id="stackSheet" hidden><div class="sheet" role="dialog" aria-label="Choose my stack">
+  <h2>My stack</h2><div class="hint">Tap the vendors and products you look after. Matching alerts get a STACK tag, sort first and trigger notifications.</div>
+  <input id="stQ" type="search" placeholder="Search or add a vendor or product">
+  <div id="stBody"></div>
+  <div class="foot"><button class="btn" id="stClear">Clear all</button><button class="btn pri" id="stDone">Done</button></div>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -398,6 +423,7 @@ function prodName(it){ return (it.prods && it.prods[0] ? title(it.prods[0].vendo
 function tierOf(k){ return TIERS.find((t) => t.k === k); }
 function plural(n, w){ return n + " " + w + (n === 1 ? "" : "s"); }
 
+function srcNote(){ const n = ["KEV", "NVD", "EPSS", "FEEDS"].filter((k) => src[k] === "err").length; return n ? "  \u26a0 " + plural(n, "source") + " had a problem, tap for details." : "  Tap for source details."; }
 function setSrc(k, v, note){
   src[k] = v; src[k + "n"] = note || "";
   $("status").innerHTML = ["KEV", "NVD", "EPSS", "FEEDS"].map((n) => {
@@ -414,7 +440,7 @@ async function getJSON(url, headers){
 
 /* progress */
 const LB = { steps: [], t0: 0, timer: null };
-const STEP_DEF = [["kev", "CISA exploited list"], ["feeds", "Advisory feeds"], ["nvd1", "NVD: new CVEs"], ["nvd2", "NVD: newly exploited"], ["epss", "EPSS exploit scores"]];
+const STEP_DEF = [["site", "Site cache"], ["kev", "CISA exploited list"], ["feeds", "Advisory feeds"], ["nvd1", "NVD: new CVEs"], ["nvd2", "NVD: newly exploited"], ["epss", "EPSS exploit scores"]];
 function lbStart(hasData){
   LB.steps = STEP_DEF.map(([k, n]) => ({ k, n, st: "wait", note: "" }));
   LB.t0 = Date.now();
@@ -431,6 +457,25 @@ function lbPaint(){
   $("lbBar").style.width = Math.max(4, Math.round(((done + run * 0.4) / LB.steps.length) * 100)) + "%";
   $("lbTime").textContent = Math.round((Date.now() - LB.t0) / 1000) + "s";
   $("lbSteps").innerHTML = LB.steps.map((s) => `<div class="lbs ${s.st}"><span class="ic">${s.st === "run" ? `<span class="spin"></span>` : s.st === "ok" ? "&#10003;" : s.st === "err" ? "!" : "&middot;"}</span><span>${esc(s.n)}${s.note ? ` <span class="hint">${esc(s.note)}</span>` : ""}</span></div>`).join("");
+}
+function ago(t){ const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m + " min ago"; }
+async function siteWindow(days){
+  if (location.protocol === "file:"){ lbStep("site", "err", "needs the website, fetching directly"); return null; }
+  lbStep("site", "run", "checking");
+  const t0 = Date.now();
+  while (Date.now() - t0 < 75000){
+    try {
+      const r = await fetch("/api/vulnwindow?days=" + days);
+      if (r.status === 202){ await waitCount(5000, "site", "server building the list, checking again in"); continue; }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      if (!j || !Array.isArray(j.items)) throw new Error("bad data");
+      lbStep("site", "ok", j.items.length + " alerts, built " + ago(j.t));
+      return j;
+    } catch(e){ lbStep("site", "err", "unavailable, fetching directly"); return null; }
+  }
+  lbStep("site", "err", "taking too long, fetching directly");
+  return null;
 }
 function lbEnd(){ clearInterval(LB.timer); LB.steps = []; $("loadbox").hidden = true; }
 
@@ -735,15 +780,34 @@ function paintInv(){
 }
 
 /* enrich and load */
-function watchTerms(){ return $("watch").value.toLowerCase().split(",").map((s) => s.trim()).filter(Boolean); }
+const CURATED = [["Microsoft", "microsoft"], ["Google Chrome", "chrome"], ["Apple", "apple"], ["Mozilla Firefox", "firefox"], ["Adobe", "adobe"], ["Fortinet", "fortinet"], ["WatchGuard", "watchguard"], ["DrayTek", "draytek"], ["Ubiquiti UniFi", "ubiquiti|unifi|ui"], ["SonicWall", "sonicwall"], ["Cisco", "cisco"], ["Palo Alto", "paloaltonetworks|palo alto"], ["Sophos", "sophos"], ["Check Point", "checkpoint|check point"], ["Juniper", "juniper"], ["Citrix", "citrix"], ["Ivanti", "ivanti"], ["VMware", "vmware"], ["Veeam", "veeam"], ["ConnectWise", "connectwise"], ["Kaseya", "kaseya"], ["N-able", "n-able|nable"], ["SolarWinds", "solarwinds"], ["ManageEngine", "manageengine|zohocorp"], ["Atlassian", "atlassian"], ["Oracle Java", "oracle|java"], ["Zyxel", "zyxel"], ["Netgear", "netgear"], ["TP-Link", "tp-link|tplink"], ["HP", "hp|hpe"], ["Dell", "dell"], ["Lenovo", "lenovo"], ["Synology", "synology"], ["QNAP", "qnap"], ["Zoom", "zoom"], ["7-Zip", "7-zip"], ["WinRAR", "rarlab|winrar"]];
+const DEF_STACK = "microsoft, chrome, fortinet, watchguard, draytek, ubiquiti|unifi|ui, sonicwall, citrix, ivanti, cisco, vmware, veeam, connectwise, apple";
+let STK = new Set();
+function watchTerms(){ return Array.from(STK); }
+const aln = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+function aliases(entry){ return String(entry).split("|").map((a) => a.trim()).filter(Boolean); }
+function entryHit(entry, nameAln, tokens, desc){
+  return aliases(entry).some((a) => {
+    const t = aln(a); if (!t) return false;
+    if (t.length < 5) return tokens.has(t);
+    if (nameAln.includes(t)) return true;
+    return a.length >= 5 && new RegExp("\\b" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(desc);
+  });
+}
+function entryVendor(entry, v){ const va = aln(v); return aliases(entry).some((a) => { const t = aln(a); return t && (t.length < 5 ? va === t || v.split(" ").includes(t) : (va.includes(t) || (va.length >= 5 && t.includes(va)))); }); }
+function labelOf(entry){ const c = CURATED.find((x) => x[1] === entry); return c ? c[0] : title(aliases(entry)[0]); }
+function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); }
+function stackSum(){ $("stackSum").textContent = STK.size ? Array.from(STK).map(labelOf).join(", ") : "Nothing selected yet."; }
 function vname(v){ return String(v || "").toLowerCase().replace(/_/g, " ").trim(); }
 function enrich(){
   const t = watchTerms();
   items.forEach((it) => {
     const names = (it.prods || []).map((p) => p.vendor + " " + p.product).concat([it.vendor, it.product, it.kvendor || "", it.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
     const d = (it.desc || "").toLowerCase();
-    it.stack = t.some((x) => names.includes(x) || (x.length >= 5 && d.includes(x)));
     it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*")));
+    const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean).concat((it.vset || []).map(aln)).concat((it.prods || []).map((p) => aln(p.vendor))));
+    const nameAln = aln(names);
+    it.stack = t.some((x) => entryHit(x, nameAln, tokens, it.desc || ""));
     it.fixes = fixLinks(it);
     it.isNew = !FIRST_VISIT && !PREV_SEEN.has(it.id);
     it.due = dueInfo(it);
@@ -785,31 +849,45 @@ async function load(auto){
   const end = new Date(), start = new Date(end.getTime() - days * DAY);
   const map = new Map();
   try {
-    setSrc("NVD", "run", "loading");
     const feedP = loadFeeds();
-    const kevP = loadKEV();
-    const q1 = nvdQuery("pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end), "new CVEs", null, "nvd1").catch((e) => { lbStep("nvd1", "err", e.message); return null; });
-    const q2 = nvdQuery("kevStartDate=" + nvdDate(start) + "&kevEndDate=" + nvdDate(end), "newly exploited", null, "nvd2").catch((e) => { lbStep("nvd2", "err", e.message); return null; });
-    const [kevAll, pub, kq] = await Promise.all([kevP, q1, q2]);
-    KEVIDX = new Map(kevAll.map((k) => [k.cveID, k]));
-    if (pub) pub.forEach((v) => { const it = fromNvd(v); if (it.id) map.set(it.id, it); });
-    if (kq) kq.forEach((v) => { const it = fromNvd(v); if (!it.id) return; it.newKev = true; map.set(it.id, it); });
-    if (pub || kq) setSrc("NVD", pub && kq ? "ok" : "err", ((pub || []).length + (kq || []).length) + " records" + (pub && kq ? "" : ", partial"));
-    else setSrc("NVD", "err", "failed, try again or add an API key");
-    const cut = start.getTime() - DAY;
-    kevAll.forEach((k) => {
-      const added = new Date(k.dateAdded).getTime();
-      if (added >= cut && !map.has(k.cveID)) map.set(k.cveID, { id: k.cveID, pub: k.dateAdded, desc: k.shortDescription, cvss: null, prods: [], refs: [], cwe: (k.cwes || [])[0] || "", vendor: k.vendorProject, product: k.product, newKev: true });
-    });
-    map.forEach((it) => { const k = KEVIDX.get(it.id); if (k) mergeKev(it, k); });
-    const next = Array.from(map.values());
-    if (!next.length) throw new Error("No data returned from any source");
-    const ep = await loadEPSS(next.map((i) => i.id));
-    next.forEach((it) => { it.epss = ep[it.id] || null; it.tier = rate(it); });
+    const site = await siteWindow(days);
+    let next;
+    if (site){
+      KEVIDX = new Map((site.kevIds || []).map((id) => [id, {}]));
+      ["kev", "nvd1", "nvd2", "epss"].forEach((k) => lbStep(k, "ok", "from site cache"));
+      setSrc("KEV", "ok", (site.sources && site.sources.kev) + " in catalogue");
+      setSrc("NVD", site.partial ? "err" : "ok", (site.sources && site.sources.nvd) + " records" + (site.partial ? ", partial" : ""));
+      setSrc("EPSS", "ok", (site.sources && site.sources.epss) + " scored");
+      next = site.items;
+      next.forEach((it) => { it.tier = rate(it); });
+      if (!next.length) throw new Error("No data returned from the site cache");
+    } else {
+      setSrc("NVD", "run", "loading");
+      const kevP = loadKEV();
+      const q1 = nvdQuery("pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end), "new CVEs", null, "nvd1").catch((e) => { lbStep("nvd1", "err", e.message); return null; });
+      const q2 = nvdQuery("kevStartDate=" + nvdDate(start) + "&kevEndDate=" + nvdDate(end), "newly exploited", null, "nvd2").catch((e) => { lbStep("nvd2", "err", e.message); return null; });
+      const [kevAll, pub, kq] = await Promise.all([kevP, q1, q2]);
+      KEVIDX = new Map(kevAll.map((k) => [k.cveID, k]));
+      if (pub) pub.forEach((v) => { const it = fromNvd(v); if (it.id) map.set(it.id, it); });
+      if (kq) kq.forEach((v) => { const it = fromNvd(v); if (!it.id) return; it.newKev = true; map.set(it.id, it); });
+      if (pub || kq) setSrc("NVD", pub && kq ? "ok" : "err", ((pub || []).length + (kq || []).length) + " records" + (pub && kq ? "" : ", partial"));
+      else setSrc("NVD", "err", "failed, try again or add an API key");
+      const cut = start.getTime() - DAY;
+      kevAll.forEach((k) => {
+        const added = new Date(k.dateAdded).getTime();
+        if (added >= cut && !map.has(k.cveID)) map.set(k.cveID, { id: k.cveID, pub: k.dateAdded, desc: k.shortDescription, cvss: null, prods: [], refs: [], cwe: (k.cwes || [])[0] || "", vendor: k.vendorProject, product: k.product, newKev: true });
+      });
+      map.forEach((it) => { const k = KEVIDX.get(it.id); if (k) mergeKev(it, k); });
+      next = Array.from(map.values());
+      if (!next.length) throw new Error("No data returned from any source");
+      const ep = await loadEPSS(next.map((i) => i.id));
+      next.forEach((it) => { it.epss = ep[it.id] || null; it.tier = rate(it); });
+
+    }
     await feedP;
-    items = next; lastLoad = Date.now();
+    items = next; lastLoad = site ? site.t : Date.now();
     enrich(); saveCache(days); saveSeen();
-    $("prog").textContent = "Updated " + new Date().toLocaleString("en-GB") + " in " + Math.round((Date.now() - LB.t0) / 1000) + "s. " + items.length + " vulnerabilities in the last " + plural(days, "day") + ".";
+    $("prog").textContent = (site ? "Loaded from the site cache (built " + new Date(site.t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ")" : "Updated " + new Date().toLocaleString("en-GB")) + " in " + Math.round((Date.now() - LB.t0) / 1000) + "s. " + items.length + " vulnerabilities in the last " + plural(days, "day") + "." + srcNote();
     if (auto) notifyNew(prevIds);
   } catch(e){
     $("prog").textContent = "Error: " + e.message + ". Check your connection, or add an NVD API key if rate limited.";
@@ -871,14 +949,14 @@ function renderVendors(){
   VSEL.forEach((v) => { if (!cnt.has(v)) cnt.set(v, 0); });
   const terms = watchTerms();
   const q = $("vq").value.trim().toLowerCase();
-  const w = (v) => terms.some((t) => v.includes(t) || t.includes(v));
+  const w = (v) => terms.some((t) => entryVendor(t, v));
   const list = Array.from(cnt.entries()).filter(([v]) => !q || v.includes(q));
   list.sort((a, b) => (VSEL.has(b[0]) - VSEL.has(a[0])) || (w(b[0]) - w(a[0])) || (b[1] - a[1]) || a[0].localeCompare(b[0]));
   const lim = VMORE || q ? 300 : 12;
   let h = list.slice(0, lim).map(([v, n]) => `<button class="chip${VSEL.has(v) ? " on" : ""}${w(v) ? " w" : ""}" data-v="${esc(v)}">${esc(title(v))}<span class="n">${n}</span></button>`).join("");
   if (list.length > 12 && !q) h += `<button class="chip ghost" data-vmore="1">${VMORE ? "Show fewer" : "+" + (list.length - 12) + " more"}</button>`;
   if (VSEL.size) h += `<button class="chip ghost" data-vclear="1">Clear vendors</button>`;
-  if (terms.length) h += `<button class="chip ghost" data-vstack="1">Select my stack</button>`;
+  if (terms.length) h += `<button class="chip ghost" data-vstack="1">Show my stack</button>`;
   $("vendors").innerHTML = h || `<span class="hint">No vendors in this view</span>`;
 }
 
@@ -958,9 +1036,13 @@ function render(){
   const nNew = items.filter((i) => i.isNew).length;
   const nDue = items.filter((i) => i.due && (i.due.late || i.due.soon) && !DONE[i.id]).length;
   const nInv = items.filter((i) => i.inv && (i.inv.c.length || i.inv.p.length)).length;
-  $("fNew").innerHTML = `New since last visit<span class="n">${nNew}</span>`;
-  $("fDue").innerHTML = `Due soon or overdue<span class="n">${nDue}</span>`;
-  $("fInv").innerHTML = ENT ? `In my inventory<span class="n">${nInv}</span>` : "In my inventory";
+  $("fNew").innerHTML = `New<span class="n">${nNew}</span>`;
+  $("fDue").innerHTML = `Due soon<span class="n">${nDue}</span>`;
+  $("fInv").innerHTML = `In inventory<span class="n">${nInv}</span>`;
+  $("fInv").hidden = !ENT;
+  $("fStack").innerHTML = STK.size ? `My stack<span class="n">${items.filter((i) => i.stack && !DONE[i.id]).length}</span>` : "My stack";
+  const hiddenOn = [F.kev, F.fix, F.done !== "collapse"].filter(Boolean).length;
+  $("moreBtnF").textContent = $("moreF").hidden ? "More filters" + (hiddenOn ? " (" + hiddenOn + ")" : "") : "Fewer filters";
   const openAct = items.filter((i) => i.tier === "act" && !DONE[i.id]).length;
   document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
   if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
@@ -1019,7 +1101,7 @@ function subj(it){ return "[" + tierOf(it.tier).n + "] " + it.id + " " + prodNam
 
 function mail(subject, body){
   const to = $("mailTo").value.trim();
-  if (!to){ $("optsBox").open = true; $("mailTo").focus(); toast("Enter an alert email address in Settings first"); return; }
+  if (!to){ openSettings(); $("mailTo").focus(); toast("Enter an alert email address in Settings first"); return; }
   let b = body;
   const MAX = 6000;
   if (encodeURIComponent(b).length > MAX){
@@ -1218,9 +1300,9 @@ function ptKbs(rows){
 }
 function ptShort(arr, n){ const a = Array.from(arr); return a.slice(0, n).join(", ") + (a.length > n ? " +" + (a.length - n) + " more" : ""); }
 function ptRender(){
-  [["ptEx", PT.ex], ["ptCrit", PT.crit], ["ptDis", PT.dis]].forEach(([id, on]) => $(id).classList.toggle("on", on));
   const all = PT.rows;
-  $("ptTiles").innerHTML = [["Total CVEs", all.length, "var(--low)"], ["Exploited", all.filter((r) => r.ex).length, "var(--act)"], ["Critical", all.filter((r) => r.sev === "Critical").length, "var(--high)"], ["Publicly disclosed", all.filter((r) => r.pd).length, "var(--med)"]].map(([n, v, c]) => `<div class="tier" style="--c:${c};cursor:default"><b>${v}</b><span>${n}</span></div>`).join("");
+  const none = !PT.ex && !PT.crit && !PT.dis;
+  $("ptTiles").innerHTML = [["all", "All CVEs", all.length, "var(--low)", none], ["ex", "Exploited", all.filter((r) => r.ex).length, "var(--act)", PT.ex], ["crit", "Critical", all.filter((r) => r.sev === "Critical").length, "var(--high)", PT.crit], ["dis", "Publicly disclosed", all.filter((r) => r.pd).length, "var(--med)", PT.dis]].map(([k, n, v, c, on]) => `<button class="tier${on ? " on" : ""}" data-pt="${k}" style="--c:${c}"><b>${v}</b><span>${n}</span></button>`).join("");
   const rows = ptFiltered();
   const kbs = ptKbs(rows);
   $("ptKbs").innerHTML = kbs.length ? kbs.slice(0, 30).map((k) => `<div class="kb"><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.prods, 3))}</span><span class="hint">${plural(k.n, "CVE")}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}${k.crit ? ` <span class="tag soon">CRITICAL</span>` : ""}</span></div>`).join("") : `<div class="kb"><span class="hint" style="grid-column:1/-1">${PT.src === "nvd" ? "KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE." : PT.loaded ? "No updates for this filter." : "Open this tab to load the latest release."}</span></div>`;
@@ -1269,9 +1351,10 @@ $("sort").addEventListener("change", render);
 $("moreBtn").addEventListener("click", () => { shown += PAGE; render(); });
 $("tiers").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; const k = b.dataset.t; F.tiers.has(k) ? F.tiers.delete(k) : F.tiers.add(k); shown = PAGE; render(); });
 [["fStack", "stack"], ["fKev", "kev"], ["fFix", "fix"], ["fNew", "nw"], ["fDue", "due"], ["fInv", "inv"]].forEach(([id, k]) => $(id).addEventListener("click", () => {
-  if (k === "inv" && !ENT){ $("invBox").open = true; try { $("invBox").scrollIntoView({ behavior: "smooth", block: "center" }); } catch(x){} toast("Load an inventory export first"); return; }
+  if (k === "inv" && !ENT){ openSettings(); toast("Load an inventory export first"); return; }
+  if (k === "stack" && !STK.size){ openStack(); return; }
   F[k] = !F[k];
-  if ((k === "nw" || k === "due" || k === "inv") && F[k]) F.tiers.clear();
+  if ((k === "nw" || k === "due" || k === "inv" || k === "stack") && F[k]) F.tiers.clear();
   shown = PAGE; render();
 }));
 $("fDone").addEventListener("click", () => { const k = Object.keys(DMODES); F.done = k[(k.indexOf(F.done) + 1) % k.length]; LS.set("sw-vuln-dmode", F.done); render(); });
@@ -1280,7 +1363,7 @@ $("vendors").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.vmore) VMORE = !VMORE;
   else if (b.dataset.vclear) VSEL.clear();
-  else if (b.dataset.vstack){ const t = watchTerms(); items.forEach((it) => (it.vset || []).forEach((v) => { if (t.some((x) => v.includes(x) || x.includes(v))) VSEL.add(v); })); }
+  else if (b.dataset.vstack){ const t = watchTerms(); items.forEach((it) => (it.vset || []).forEach((v) => { if (t.some((x) => entryVendor(x, v))) VSEL.add(v); })); }
   else if (b.dataset.v){ const v = b.dataset.v; VSEL.has(v) ? VSEL.delete(v) : VSEL.add(v); }
   saveV(); shown = PAGE; render();
 });
@@ -1321,6 +1404,7 @@ $("nPrev").addEventListener("click", () => nocStep(-1));
 document.addEventListener("keydown", (e) => {
   if (NOC.on){ if (e.key === "Escape") nocClose(); else if (e.key === "ArrowRight") nocStep(1); else if (e.key === "ArrowLeft") nocStep(-1); }
   else if (e.key === "Escape" && !$("rep").hidden) $("rep").hidden = true;
+  else if (e.key === "Escape" && !$("stackSheet").hidden) $("stackSheet").hidden = true;
 });
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && NOC.on && location.hash !== "#noc") nocClose(); });
 $("invFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) onInvFile(f); e.target.value = ""; });
@@ -1362,15 +1446,58 @@ $("avList").addEventListener("click", (e) => {
 });
 $("ptMonth").addEventListener("change", ptLoad);
 $("ptQ").addEventListener("input", ptRender);
-$("ptEx").addEventListener("click", () => { PT.ex = !PT.ex; ptRender(); });
-$("ptCrit").addEventListener("click", () => { PT.crit = !PT.crit; ptRender(); });
-$("ptDis").addEventListener("click", () => { PT.dis = !PT.dis; ptRender(); });
+$("ptTiles").addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (!b) return; const k = b.dataset.pt; if (k === "all"){ PT.ex = PT.crit = PT.dis = false; } else PT[k] = !PT[k]; ptRender(); });
 $("ptCopy").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothing loaded yet"); return; } copy(ptText(), "Patch Tuesday summary copied"); });
 $("ptMail").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothing loaded yet"); return; } mail("[Patch Tuesday] " + PT.id + ": " + PT.rows.filter((r) => r.ex).length + " exploited, " + PT.rows.filter((r) => r.sev === "Critical").length + " critical", ptText()); });
 window.addEventListener("hashchange", route);
 
+/* settings, menus and stack chooser */
+function openSettings(){ $("optsBox").hidden = false; $("optsBox").open = true; try { $("optsBox").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(x){} }
+$("setBtn").addEventListener("click", () => { if ($("optsBox").hidden) openSettings(); else $("optsBox").hidden = true; });
+$("moreBtnF").addEventListener("click", () => { $("moreF").hidden = !$("moreF").hidden; render(); });
+document.addEventListener("click", (e) => { document.querySelectorAll("details.menu[open]").forEach((m) => { if (!m.contains(e.target) || e.target.closest(".pop button")) m.open = false; }); });
+function openStack(){ $("stQ").value = ""; $("stackSheet").hidden = false; stRender(); }
+function stRender(){
+  const q = $("stQ").value.trim().toLowerCase();
+  const sel = Array.from(STK);
+  const chip = (entry, label, on, n) => `<button class="chip${on ? " on" : ""}" data-st="${esc(entry)}">${on ? "&#10003; " : ""}${esc(label)}${n ? `<span class="n">${n}</span>` : ""}</button>`;
+  const matchQ = (a, b) => !q || String(a).toLowerCase().includes(q) || String(b).toLowerCase().includes(q);
+  const isOn = (entry) => STK.has(entry) || sel.some((x) => aliases(entry).some((a) => entryVendor(x, a)));
+  let h = "";
+  h += `<h4>Selected (${sel.length})</h4><div class="grid">${sel.length ? sel.map((e) => chip(e, labelOf(e), true)).join("") : `<span class="hint">Nothing yet, tap vendors below.</span>`}</div>`;
+  if (q && !CURATED.some((c) => c[0].toLowerCase() === q || c[1] === q) && !STK.has(q)) h += `<div class="grid" style="margin-top:8px"><button class="chip ghost" data-st="${esc(q)}" data-add="1">+ Add "${esc(q)}"</button></div>`;
+  const cur = CURATED.filter((c) => matchQ(c[0], c[1]));
+  if (cur.length) h += `<h4>Common vendors</h4><div class="grid">${cur.map((c) => chip(c[1], c[0], isOn(c[1]))).join("")}</div>`;
+  const cnt = new Map(); items.forEach((it) => (it.vset || []).forEach((v) => cnt.set(v, (cnt.get(v) || 0) + 1)));
+  const seen = Array.from(cnt.entries()).filter(([v]) => matchQ(v, "") && !CURATED.some((c) => entryVendor(c[1], v))).sort((a, b) => b[1] - a[1]).slice(0, 40);
+  if (seen.length) h += `<h4>In current alerts</h4><div class="grid">${seen.map(([v, n]) => chip(v, title(v), isOn(v), n)).join("")}</div>`;
+  if (ENT){
+    const pubs = new Map(); ENT.forEach((e) => { const p = tok(e.vd).filter((t) => !VSTOP.has(t)).slice(0, 2).join(" "); if (p) pubs.set(p, (pubs.get(p) || 0) + e.devs.length); });
+    const pl = Array.from(pubs.entries()).filter(([p]) => matchQ(p, "") && !CURATED.some((c) => entryVendor(c[1], p))).sort((a, b) => b[1] - a[1]).slice(0, 30);
+    if (pl.length) h += `<h4>From my inventory (devices)</h4><div class="grid">${pl.map(([p, n]) => chip(p, title(p), isOn(p), n)).join("")}</div>`;
+  }
+  $("stBody").innerHTML = h;
+}
+$("stackEdit").addEventListener("click", openStack);
+$("stackEdit2").addEventListener("click", openStack);
+$("stQ").addEventListener("input", stRender);
+$("stQ").addEventListener("keydown", (e) => { if (e.key === "Enter"){ const q = $("stQ").value.trim().toLowerCase(); if (q){ STK.add(q); $("stQ").value = ""; saveStack(); stRender(); } } });
+$("stBody").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-st]"); if (!b) return;
+  const entry = b.dataset.st;
+  if (b.dataset.add){ STK.add(entry); $("stQ").value = ""; }
+  else if (STK.has(entry)) STK.delete(entry);
+  else { const hits = Array.from(STK).filter((x) => aliases(entry).some((a) => entryVendor(x, a))); if (hits.length) hits.forEach((x) => STK.delete(x)); else STK.add(entry); }
+  saveStack(); stRender();
+});
+$("stClear").addEventListener("click", () => { STK.clear(); saveStack(); stRender(); });
+$("stDone").addEventListener("click", () => { $("stackSheet").hidden = true; });
+$("stackSheet").addEventListener("click", (e) => { if (e.target.id === "stackSheet") $("stackSheet").hidden = true; });
+
 /* init */
-$("watch").value = LS.get("sw-vuln-watch", DEF_WATCH);
+$("watch").value = LS.get("sw-vuln-watch", DEF_STACK);
+STK = new Set($("watch").value.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean));
+stackSum();
 $("mailTo").value = LS.get("sw-vuln-mail", "");
 $("nvdKey").value = LS.get("sw-vuln-nvdkey", "");
 $("autoRef").checked = !!LS.get("sw-vuln-auto", "");

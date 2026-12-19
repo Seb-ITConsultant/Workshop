@@ -1,0 +1,197 @@
+// GET /api/vulnwindow?days=7 -> pre-built alert list for the Vulnerability Alerts page:
+//   NVD (new CVEs + newly exploited) merged with CISA KEV and FIRST EPSS, cached in memory for 30 minutes.
+//   Returns 202 { building: true } while a cold build is still running, so the page can poll or fall back.
+// Optional app setting NVD_API_KEY (free from nvd.nist.gov) makes cold builds much faster.
+const { app } = require("@azure/functions");
+
+const DAYS_OK = [1, 3, 7, 14, 30];
+const TTL = 30 * 60000;
+const WAIT_MS = 30000;
+const DAY = 86400000;
+const NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+const KEV_URLS = [
+  "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+  "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json"
+];
+const cache = new Map();
+const inflight = new Map();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function getJSON(url, headers) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: Object.assign({ "User-Agent": "WorkshopVulnAlerts/1.0", Accept: "application/json" }, headers || {}) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+const nvdDate = (d) => d.toISOString().slice(0, 23);
+async function nvdQuery(params) {
+  const key = process.env.NVD_API_KEY || "";
+  const hdr = key ? { apiKey: key } : {};
+  const gap = key ? 700 : 6500;
+  let start = 0, total = 1, out = [];
+  while (start < total) {
+    const url = NVD + "?" + params + "&noRejected&resultsPerPage=2000&startIndex=" + start;
+    let j = null;
+    for (let a = 0; a < 3 && !j; a++) {
+      try { j = await getJSON(url, hdr); } catch (e) { if (a === 2) throw e; await sleep(gap + 2000); }
+    }
+    total = j.totalResults || 0;
+    out = out.concat(j.vulnerabilities || []);
+    start += j.resultsPerPage || 2000;
+    if (start < total) await sleep(gap);
+  }
+  return out;
+}
+
+function pickCvss(m) {
+  if (!m) return null;
+  const names = { cvssMetricV40: "v4.0", cvssMetricV31: "v3.1", cvssMetricV30: "v3.0", cvssMetricV2: "v2.0" };
+  for (const k of Object.keys(names)) {
+    const arr = m[k]; if (!arr || !arr.length) continue;
+    const pri = arr.find((x) => x.type === "Primary") || arr[0];
+    const d = pri.cvssData || {};
+    return { s: d.baseScore, sev: d.baseSeverity || pri.baseSeverity || "", v: d.vectorString || "", ver: names[k] };
+  }
+  return null;
+}
+
+function parseCpes(cfgs) {
+  const prods = new Map();
+  (cfgs || []).forEach((c) => (c.nodes || []).forEach((n) => (n.cpeMatch || []).forEach((m) => {
+    if (!m.vulnerable) return;
+    const p = String(m.criteria || "").split(":");
+    const vendor = p[3] || "", product = p[4] || "", ver = p[5] || "*";
+    const key = vendor + ":" + product;
+    if (!prods.has(key)) prods.set(key, { vendor, product, ranges: [], raw: [] });
+    const e = prods.get(key);
+    const raw = { si: m.versionStartIncluding || "", se: m.versionStartExcluding || "", ei: m.versionEndIncluding || "", ee: m.versionEndExcluding || "", v: (ver !== "*" && ver !== "-") ? ver : "" };
+    let r = "";
+    if (raw.si) r += "from " + raw.si + " ";
+    if (raw.se) r += "after " + raw.se + " ";
+    if (raw.ee) r += "before " + raw.ee + " (fixed in " + raw.ee + ")";
+    else if (raw.ei) r += "up to and including " + raw.ei;
+    else if (raw.v) r += "version " + raw.v;
+    r = r.trim();
+    if (e.raw.length < 25) e.raw.push(raw);
+    if (r && e.ranges.length < 6 && !e.ranges.includes(r)) e.ranges.push(r);
+  })));
+  return Array.from(prods.values()).slice(0, 30);
+}
+
+function fromNvd(v) {
+  const c = v.cve || {};
+  const desc = ((c.descriptions || []).find((d) => d.lang === "en") || {}).value || "";
+  const prods = parseCpes(c.configurations);
+  return {
+    id: c.id, pub: c.published, status: c.vulnStatus || "",
+    desc: desc.slice(0, 1500), cvss: pickCvss(c.metrics), prods,
+    refs: (c.references || []).slice(0, 16).map((r) => ({ url: r.url, tags: r.tags || [] })),
+    cwe: ((c.weaknesses || []).flatMap((w) => (w.description || []).map((d) => d.value)).filter((x) => /^CWE-\d+/.test(x)))[0] || "",
+    vendor: prods[0] ? prods[0].vendor : "", product: prods[0] ? prods[0].product : "",
+    kev: c.cisaExploitAdd ? { added: c.cisaExploitAdd, due: c.cisaActionDue, action: c.cisaRequiredAction, name: c.cisaVulnerabilityName } : null
+  };
+}
+
+function mergeKev(it, k) {
+  it.kev = it.kev || {};
+  it.kev.added = it.kev.added || k.dateAdded;
+  it.kev.due = it.kev.due || k.dueDate;
+  it.kev.action = it.kev.action || k.requiredAction;
+  it.kev.name = it.kev.name || k.vulnerabilityName;
+  it.kev.rw = k.knownRansomwareCampaignUse === "Known";
+  if (!it.vendor) it.vendor = k.vendorProject;
+  if (!it.product) it.product = k.product;
+  it.kvendor = k.vendorProject; it.kproduct = k.product;
+  if (!it.desc) it.desc = k.shortDescription;
+}
+
+async function loadKev() {
+  for (const u of KEV_URLS) {
+    try { const j = await getJSON(u); if (j && j.vulnerabilities) return j.vulnerabilities; } catch (e) {}
+  }
+  return [];
+}
+
+async function loadEpss(ids) {
+  const map = {};
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
+  const worker = async () => {
+    while (chunks.length) {
+      const c = chunks.shift();
+      try {
+        const j = await getJSON("https://api.first.org/data/v1/epss?cve=" + c.join(","));
+        (j.data || []).forEach((d) => { map[d.cve] = { e: parseFloat(d.epss), p: parseFloat(d.percentile) }; });
+      } catch (e) {}
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return map;
+}
+
+async function build(days) {
+  const t0 = Date.now();
+  const end = new Date(), start = new Date(end.getTime() - days * DAY);
+  const notes = [];
+  const [kevAll, pub, kq] = await Promise.all([
+    loadKev(),
+    nvdQuery("pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end)).catch((e) => { notes.push("NVD new CVEs: " + e.message); return null; }),
+    nvdQuery("kevStartDate=" + nvdDate(start) + "&kevEndDate=" + nvdDate(end)).catch((e) => { notes.push("NVD newly exploited: " + e.message); return null; })
+  ]);
+  if (!pub && !kq && !kevAll.length) throw new Error("All sources failed: " + notes.join("; "));
+  const kevIdx = new Map(kevAll.map((k) => [k.cveID, k]));
+  const map = new Map();
+  (pub || []).forEach((v) => { const it = fromNvd(v); if (it.id) map.set(it.id, it); });
+  (kq || []).forEach((v) => { const it = fromNvd(v); if (!it.id) return; it.newKev = true; map.set(it.id, it); });
+  const cut = start.getTime() - DAY;
+  kevAll.forEach((k) => {
+    if (new Date(k.dateAdded).getTime() >= cut && !map.has(k.cveID)) {
+      map.set(k.cveID, { id: k.cveID, pub: k.dateAdded, desc: k.shortDescription, cvss: null, prods: [], refs: [], cwe: (k.cwes || [])[0] || "", vendor: k.vendorProject, product: k.product, newKev: true });
+    }
+  });
+  map.forEach((it) => { const k = kevIdx.get(it.id); if (k) mergeKev(it, k); });
+  const items = Array.from(map.values());
+  const ep = await loadEpss(items.map((i) => i.id));
+  items.forEach((it) => { it.epss = ep[it.id] || null; });
+  return {
+    t: Date.now(), days, buildMs: Date.now() - t0, partial: !pub || !kq, notes,
+    sources: { kev: kevAll.length, nvd: (pub || []).length + (kq || []).length, epss: Object.keys(ep).length },
+    kevIds: kevAll.map((k) => k.cveID), items
+  };
+}
+
+function getBuild(days) {
+  if (!inflight.has(days)) {
+    const p = build(days)
+      .then((d) => { cache.set(days, d); return d; })
+      .finally(() => inflight.delete(days));
+    p.catch(() => {});
+    inflight.set(days, p);
+  }
+  return inflight.get(days);
+}
+
+app.http("vulnwindow", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  handler: async (req) => {
+    const days = parseInt(req.query.get("days") || "7", 10);
+    if (!DAYS_OK.includes(days)) return { status: 400, jsonBody: { error: "days must be one of " + DAYS_OK.join(", ") } };
+    const hit = cache.get(days);
+    const fresh = hit && Date.now() - hit.t < TTL;
+    if (fresh) return { jsonBody: hit, headers: { "Cache-Control": "public, max-age=300" } };
+    const p = getBuild(days);
+    if (hit) return { jsonBody: Object.assign({}, hit, { stale: true }), headers: { "Cache-Control": "no-store" } };
+    try {
+      const d = await Promise.race([p, sleep(WAIT_MS).then(() => null)]);
+      if (d) return { jsonBody: d, headers: { "Cache-Control": "public, max-age=300" } };
+      return { status: 202, jsonBody: { building: true }, headers: { "Cache-Control": "no-store" } };
+    } catch (e) {
+      return { status: 502, jsonBody: { error: String(e.message || e) } };
+    }
+  }
+});
