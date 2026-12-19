@@ -12,7 +12,7 @@ const FEEDS = [
   { id: "fortinet", name: "Fortinet PSIRT", url: "https://filestore.fortinet.com/fortiguard/rss/ir.xml", vendor: "fortinet" },
   { id: "cisco", name: "Cisco PSIRT", url: "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml", vendor: "cisco" },
   { id: "paloalto", name: "Palo Alto Networks", url: "https://security.paloaltonetworks.com/rss.xml", vendor: "paloaltonetworks" },
-  { id: "watchguard", name: "WatchGuard PSIRT", url: "https://www.watchguard.com/wgrd-psirt/advisories.xml", vendor: "watchguard" },
+  { id: "watchguard", name: "WatchGuard PSIRT", url: "https://psirt.watchguard.com/feeds/rss.xml", vendor: "watchguard" },
   { id: "ubiquiti", name: "Ubiquiti (UniFi)", url: "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208", vendor: "ui" },
   { id: "draytek", name: "DrayTek", url: "https://www.draytek.com/about/security-advisory/", vendor: "draytek", html: /\/about\/security-advisory\/[a-z0-9][a-z0-9,\-]+\/?$/i, base: "https://www.draytek.com" }
 ];
