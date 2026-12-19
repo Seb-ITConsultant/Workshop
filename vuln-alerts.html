@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vulnerability Alerts</title>
+<meta name="claude:search" content="A vulnerability alert dashboard that pulls recent CVEs, known exploited vulnerabilities and exploit likelihood scores, rates each by threat level and filters by tier, vendor, inventory match and due date. Alerts can be marked dealt with alongside a ticket number, emailed as tickets, shown on a NOC wall screen, and summarised in a weekly report. Includes a Microsoft Patch Tuesday view with KB numbers.">
+<script>
+(function(){try{var t=localStorage.getItem("sw-theme");if(t){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f6f8f9;--card:#ffffff;--ink:#14191d;--mute:#5b6670;--line:#dfe4e8;--accent:#0d9488;--accent-ink:#ffffff;--act:#d92d20;--high:#e07a10;--med:#c9a400;--low:#7a8691;--chip:#eef2f4;--okc:#16a34a}
+:root[data-theme=dark]{--bg:#0f1417;--card:#161d21;--ink:#e6ecef;--mute:#93a1ab;--line:#26323a;--accent:#00dba8;--accent-ink:#06231d;--act:#ff5a4d;--high:#ff9b3d;--med:#f2cf3a;--low:#7f8d97;--chip:#1d272d;--okc:#34d399}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+.mono,code{font-family:"JetBrains Mono",ui-monospace,monospace}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+.hint{font-size:12px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:5}
+.back{text-decoration:none;font-weight:600;font-size:14px}
+.theme{border:1px solid var(--line);background:var(--chip);border-radius:8px;width:40px;height:40px;cursor:pointer;display:grid;place-items:center}
+.theme svg{width:18px;height:18px}
+.wrap{max-width:1240px;margin:0 auto;padding:20px}
+h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
+.sub{color:var(--mute);margin:0 0 14px;max-width:760px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.tab{border:0;background:none;padding:10px 14px;cursor:pointer;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+</style>
+<header>
+  <a class="back" href="index.html">&larr; Workshop</a>
+  <button class="theme" id="themeBtn" aria-label="Toggle dark mode" title="Toggle dark mode"></button>
+</header>
+
+<div class="wrap">
+<h1>Vulnerability Alerts</h1>
+<p class="sub">Recent CVEs and newly exploited vulnerabilities, rated by real-world risk. Pulled live from CISA KEV, NVD, FIRST EPSS and Microsoft in your browser. Your inventory and notes never leave this device.</p>
+<div class="tabs"><button class="tab on" id="tabA">Alerts</button><button class="tab" id="tabP">Patch Tuesday</button></div>
+
+<div id="viewA">
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.f{display:flex;flex-direction:column;gap:4px}
+.f label{font-size:12px;color:var(--mute)}
+.f input,.f select,.f textarea{min-height:40px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;font-size:15px}
+.f textarea{padding:8px 10px;resize:vertical}
+.grow{flex:1 1 220px}
+.btn{height:40px;border-radius:8px;border:1px solid var(--line);background:var(--chip);padding:0 14px;cursor:pointer;font-weight:600}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible,.theme:focus-visible,.chip:focus-visible,.tab:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+details.opts{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+details.opts summary{cursor:pointer;font-weight:600}
+.optgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:10px}
+.ck{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
+.ck input{width:18px;height:18px;min-height:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+</style>
+<div class="bar">
+  <div class="f"><label for="win">Window</label>
+    <select id="win"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></div>
+  <div class="f grow"><label for="q">Search</label><input id="q" type="search" placeholder="CVE, vendor, product, ticket, keyword"></div>
+  <div class="f"><label for="sort">Sort</label>
+    <select id="sort"><option value="risk">Highest risk</option><option value="due">Due date</option><option value="new">Newest</option><option value="epss">EPSS</option><option value="cvss">CVSS</option><option value="inv">Most devices</option></select></div>
+  <button class="btn pri" id="loadBtn">Refresh</button>
+</div>
+
+<details class="opts" id="invBox">
+  <summary>Inventory match <span class="hint" id="invSum">(none loaded)</span></summary>
+  <div class="optgrid">
+    <div class="f"><label for="invFile">Load software or device export (CSV or Excel)</label><input id="invFile" type="file" accept=".csv,.txt,.xlsx,.xls" style="padding:8px"><span class="hint">System Scout, PDQ or Lansweeper exports. Uses columns like Computer/Device, Software/Name/Product, Version, Publisher, Operating System. Kept in this browser only.</span></div>
+    <div class="f"><label>Status</label><div id="invStat" class="hint">No inventory loaded.</div><div class="row"><button class="btn" id="invClear">Clear inventory</button></div></div>
+  </div>
+</details>
+
+<details class="opts" id="optsBox">
+  <summary>Settings: watchlist, email, refresh, notes backup</summary>
+  <div class="optgrid">
+    <div class="f"><label for="watch">My stack watchlist (comma separated vendors or products)</label><input id="watch" type="text"><span class="hint">Matches get a STACK tag and appear first in the vendor row.</span></div>
+    <div class="f"><label for="mailTo">Alert email address (ticket system or inbox)</label><input id="mailTo" type="email" placeholder="servicedesk@example.com"><span class="hint">Used by the Email buttons, opens your mail app ready to send.</span></div>
+    <div class="f"><label for="nvdKey">NVD API key (optional, faster)</label><input id="nvdKey" type="password" autocomplete="off"><span class="hint">Free from nvd.nist.gov. Stored in this browser only.</span></div>
+    <div class="f"><label>Auto-refresh and alerts</label>
+      <label class="ck"><input type="checkbox" id="autoRef"> Auto-refresh every 60 minutes while open</label>
+      <label class="ck"><input type="checkbox" id="notify"> Desktop notification for new ACT NOW alerts in my stack</label></div>
+    <div class="f"><label>Dealt with notes backup</label>
+      <div class="row"><button class="btn" id="expDone">Export</button><button class="btn" id="impDone">Import</button><input type="file" id="impFile" accept=".json" hidden></div>
+      <span class="hint">Move ticket numbers and notes to another device or engineer. Import merges, newest wins.</span></div>
+  </div>
+</details>
+
+<style>
+.status{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 6px;font-size:13px}
+.src{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--line)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--low)}
+.dot.ok{background:var(--okc)}.dot.err{background:var(--act)}.dot.run{background:var(--high)}
+.prog{color:var(--mute);font-size:13px;margin:4px 0}
+.tiers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.tier{border:1px solid var(--line);border-left:5px solid var(--c);background:var(--card);border-radius:10px;padding:10px 12px;cursor:pointer;text-align:left}
+.tier.on{outline:2px solid var(--c)}
+.tier b{display:block;font-size:26px;line-height:1.1;font-family:"JetBrains Mono",monospace}
+.tier span{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.chip{min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--card);padding:0 12px;cursor:pointer;font-size:13px}
+.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chip .n{opacity:.65;margin-left:4px;font-family:"JetBrains Mono",monospace;font-size:11px}
+.chip.w{border-color:var(--accent)}
+.chip.ghost{border-style:dashed}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.tools .btn{height:36px;font-size:13px}
+.count{color:var(--mute);font-size:13px;width:100%}
+.vrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.vrow .lbl{font-size:12px;color:var(--mute);margin-right:4px}
+.vrow input{height:36px;width:150px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;font-size:16px}
+</style>
+<div class="status" id="status"></div>
+<div class="prog" id="prog"></div>
+<div class="tiers" id="tiers"></div>
+<div class="chips">
+  <button class="chip" id="fNew">New since last visit</button>
+  <button class="chip" id="fDue">Due soon or overdue</button>
+  <button class="chip" id="fInv">In my inventory</button>
+  <button class="chip" id="fStack">My stack only</button>
+  <button class="chip" id="fKev">Exploited (KEV)</button>
+  <button class="chip" id="fFix">Has fix info</button>
+  <button class="chip" id="fDone">Dealt with: collapsed</button>
+  <div class="tools">
+    <button class="btn" id="nocBtn">NOC mode</button>
+    <button class="btn" id="repBtn">Weekly report</button>
+    <button class="btn" id="digestBtn">Email digest</button>
+    <button class="btn" id="csvBtn">Copy CSV</button>
+  </div>
+  <span class="count" id="count"></span>
+</div>
+<div class="vrow"><span class="lbl">Vendors</span><input id="vq" type="search" placeholder="Find vendor" aria-label="Find vendor"><span id="vendors" style="display:contents"></span></div>
+
+<style>
+.list{display:grid;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:12px 14px}
+.top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cve{font-weight:600;font-size:15px;text-decoration:none}
+.badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--c);color:#fff;font-family:"JetBrains Mono",monospace}
+:root[data-theme=dark] .badge{color:#0f1417}
+.tag{font-size:11px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);background:var(--chip);font-family:"JetBrains Mono",monospace}
+.tag.kev,.tag.late{border-color:var(--act);color:var(--act)}
+.tag.soon{border-color:var(--high);color:var(--high)}
+.tag.stack,.tag.new{border-color:var(--accent);color:var(--accent)}
+.tag.new{font-weight:700}
+.tag.rw,.tag.dev{background:var(--act);color:#fff;border-color:var(--act)}
+.tag.ok{border-color:var(--okc);color:var(--okc)}
+.nums{margin-left:auto;display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-family:"JetBrains Mono",monospace;font-size:12px;color:var(--mute)}
+.nums b{color:var(--ink)}
+.prod{font-weight:600;margin:6px 0 2px}
+.desc{color:var(--mute);margin:0;font-size:14px}
+.card details{margin-top:8px}
+.card summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)}
+.fix{margin-top:8px;display:grid;gap:8px;font-size:14px}
+.fix h4{margin:0 0 2px;font-size:13px}
+.fix ul{margin:0;padding-left:18px}
+.fix li{overflow-wrap:anywhere}
+.act{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.act .btn,.nums .btn{height:36px;font-size:13px}
+.card.done{opacity:.75;padding:8px 14px}
+.dnote{font-size:13px;color:var(--mute);margin-top:4px;overflow-wrap:anywhere}
+.dform{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:8px;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.dform input,.dform textarea{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;font-size:16px}
+.dform .row{grid-column:1/-1}
+@media(max-width:600px){.dform{grid-template-columns:minmax(0,1fr)}}
+.more{margin:14px auto;display:block}
+.empty{padding:30px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:12px}
+.legend{font-size:12px;color:var(--mute);margin-top:18px;line-height:1.6}
+</style>
+<div class="list" id="list"><div class="empty">Loading the latest alerts...</div></div>
+<button class="btn more" id="moreBtn" hidden>Show more</button>
+<div class="legend">
+  <b>Ratings:</b> ACT NOW = on CISA KEV (exploited in the wild), or CVSS 9+ with EPSS 50%+. HIGH = CVSS 7+ or EPSS 10%+. MEDIUM = CVSS 4+ or EPSS 1%+. LOW = the rest, or not yet scored.<br>
+  <b>EPSS</b> = probability of exploitation in the next 30 days. <b>KEV due</b> = CISA remediation deadline, a useful SLA guide. <b>NEW</b> = not seen on your previous visit.<br>
+  <b>Inventory:</b> AFFECTS = installed version is inside the vulnerable range. POSSIBLY = product matched but version unknown or range not published. Always verify before closing.<br>
+  Dealt with notes, inventory and settings are stored in this browser only. Sources: CISA KEV, NIST NVD CVE API 2.0, FIRST EPSS, Microsoft Security Response Center.
+</div>
+</div>
+
+<div id="viewP" hidden>
+<style>
+.ptbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.kb{display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.kb:last-child{border-bottom:0}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.box h3{margin:0;padding:12px 14px;font-size:15px;border-bottom:1px solid var(--line)}
+.pr{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;align-items:start}
+.pr:last-child{border-bottom:0}
+@media(max-width:600px){.kb,.pr{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ptbar">
+  <div class="f"><label for="ptMonth">Release</label><select id="ptMonth"></select></div>
+  <div class="f grow"><label for="ptQ">Search</label><input id="ptQ" type="search" placeholder="CVE, product, KB, title"></div>
+  <button class="chip" id="ptEx">Exploited</button>
+  <button class="chip" id="ptCrit">Critical</button>
+  <button class="chip" id="ptDis">Publicly disclosed</button>
+  <button class="btn" id="ptCopy">Copy summary</button>
+  <button class="btn" id="ptMail">Email summary</button>
+</div>
+<div class="prog" id="ptProg"></div>
+<div class="tiers" id="ptTiles"></div>
+<div class="box"><h3>Updates to deploy</h3><div id="ptKbs"></div></div>
+<div class="box"><h3>Vulnerabilities</h3><div id="ptList"></div></div>
+</div>
+</div>
+
+<style>
+#noc{position:fixed;inset:0;z-index:50;background:#0b0f12;color:#e8eef1;display:flex;flex-direction:column;padding:28px 36px;gap:18px}
+#noc[hidden]{display:none}
+.nTop{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.nTop h2{margin:0;font-size:26px}
+.nClock{margin-left:auto;font-family:"JetBrains Mono",monospace;font-size:30px}
+.nCounts{display:flex;gap:12px;flex-wrap:wrap}
+.nCounts span{font-family:"JetBrains Mono",monospace;font-size:18px;padding:6px 14px;border-radius:8px;background:#161d21;border-left:5px solid var(--c)}
+.nCard{flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;border-left:12px solid var(--c);padding:10px 32px;background:#12181c;border-radius:14px}
+.nCard .nT{font-family:"JetBrains Mono",monospace;font-size:22px;font-weight:700;color:var(--c)}
+.nCard .nId{font-size:clamp(36px,6vw,76px);font-weight:700;line-height:1;font-family:"JetBrains Mono",monospace}
+.nCard .nP{font-size:clamp(22px,3vw,38px);font-weight:600}
+.nCard .nD{font-size:clamp(16px,1.8vw,24px);color:#aebbc4;max-width:1400px}
+.nCard .nM{display:flex;gap:28px;flex-wrap:wrap;font-family:"JetBrains Mono",monospace;font-size:clamp(16px,1.8vw,24px)}
+.nFoot{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:#8a99a3;gap:12px;flex-wrap:wrap}
+.nFoot button{background:#1d272d;color:#e8eef1;border:1px solid #2c3a42;border-radius:8px;height:40px;padding:0 14px;cursor:pointer}
+#noc{--act:#ff5a4d;--high:#ff9b3d;--med:#f2cf3a;--low:#7f8d97}
+</style>
+<div id="noc" hidden>
+  <div class="nTop"><h2>Vulnerability Alerts</h2><div class="nCounts" id="nCounts"></div><div class="nClock" id="nClock"></div></div>
+  <div class="nCard" id="nCard"></div>
+  <div class="nFoot"><span id="nInfo"></span><span><button id="nPrev">Prev</button> <button id="nNext">Next</button> <button id="nExit">Exit (Esc)</button></span></div>
+</div>
+
+<style>
+#rep{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:20px}
+#rep[hidden]{display:none}
+.repIn{max-width:900px;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:28px}
+.repIn h2{margin:0 0 4px;font-size:28px}
+.repIn h3{margin:22px 0 8px;font-size:17px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.repIn table{width:100%;border-collapse:collapse;font-size:13px}
+.repIn td,.repIn th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.repKpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
+.repKpi div{border:1px solid var(--line);border-left:5px solid var(--c);border-radius:8px;padding:8px 12px}
+.repKpi b{display:block;font-size:24px;font-family:"JetBrains Mono",monospace}
+.repBar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:900px;margin:0 auto 12px}
+@media(max-width:600px){.repKpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media print{body.printrep>*:not(#rep){display:none!important}body.printrep #rep{position:static;padding:0;background:#fff}body.printrep .repBar{display:none}body.printrep .repIn{border:0;padding:0;color:#000;background:#fff}}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
+.toast.show{opacity:1}
+</style>
+<div id="rep" hidden>
+  <div class="repBar"><button class="btn" id="repPrint">Print or save PDF</button><button class="btn" id="repCopy">Copy text</button><button class="btn" id="repMail">Email</button><button class="btn pri" id="repClose">Close</button></div>
+  <div class="repIn" id="repBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $ = (i) => document.getElementById(i);
+const LS = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : v; } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, v); return true; } catch(e){ return false; } }
+};
+const J = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch(e){ return d; } };
+const JS = (k, v) => LS.set(k, JSON.stringify(v));
+
+const DEF_WATCH = "microsoft, fortinet, watchguard, draytek, ubiquiti, unifi, sonicwall, citrix, ivanti, cisco, vmware, veeam, connectwise, apple, chrome";
+const TIERS = [
+  { k: "act", n: "ACT NOW", c: "var(--act)", p: "P1" },
+  { k: "high", n: "HIGH", c: "var(--high)", p: "P2" },
+  { k: "med", n: "MEDIUM", c: "var(--med)", p: "P3" },
+  { k: "low", n: "LOW", c: "var(--low)", p: "P4" }
+];
+const TR = { act: 4, high: 3, med: 2, low: 1 };
+const NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+const KEV_URLS = [
+  "https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json",
+  "https://raw.githubusercontent.com/cisagov/kev-data/main/known_exploited_vulnerabilities.json",
+  "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+];
+const MSRC = "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/";
+const PAGE = 60;
+const DAY = 86400000;
+const CACHE_KEY = "sw-vuln-cache";
+const CACHE_MAX = 60 * 60000;
+
+let items = [];
+let shown = PAGE;
+let loading = false;
+let lastLoad = 0;
+let KEVIDX = new Map();
+const F = { tiers: new Set(["act"]), stack: false, kev: false, fix: false, nw: false, due: false, inv: false, done: "collapse" };
+const DMODES = { collapse: "Dealt with: collapsed", hide: "Dealt with: hidden", show: "Dealt with: shown" };
+const src = {};
+const OPEN = new Set();
+let EDIT = null;
+
+let DONE = J("sw-vuln-done", {}) || {};
+Object.keys(DONE).forEach((k) => { if (typeof DONE[k] === "string") DONE[k] = { t: DONE[k] }; });
+function saveDone(){ JS("sw-vuln-done", DONE); }
+
+let VSEL = new Set(J("sw-vuln-vendors", []));
+let VMORE = false;
+function saveV(){ JS("sw-vuln-vendors", Array.from(VSEL)); }
+
+/* new since last visit */
+const SEEN = J("sw-vuln-seen", null);
+const FIRST_VISIT = !SEEN;
+const PREV_SEEN = new Set(SEEN ? ((Date.now() - (SEEN.t || 0) < 30 * 60000) ? (SEEN.base || []) : (SEEN.ids || [])) : []);
+function saveSeen(){
+  if (!items.length) return;
+  const ids = Array.from(new Set(items.map((i) => i.id).concat(SEEN && SEEN.ids ? SEEN.ids : []))).slice(0, 6000);
+  JS("sw-vuln-seen", { t: Date.now(), base: Array.from(PREV_SEEN).slice(0, 6000), ids });
+}
+
+/* theme */
+const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+function isDark(){ return document.documentElement.getAttribute("data-theme") === "dark"; }
+function paintTheme(){ $("themeBtn").innerHTML = isDark() ? SUN : MOON; }
+$("themeBtn").addEventListener("click", () => {
+  const t = isDark() ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  LS.set("sw-theme", t);
+  paintTheme();
+});
+paintTheme();
+
+/* helpers */
+const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\u0022": "&quot;", "\u0027": "&#39;" };
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>\u0022\u0027]/g, (c) => ESC[c]); }
+function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400); }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function nvdDate(d){ return d.toISOString().slice(0, 23); }
+function parseDay(s){ const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || "")); return m ? new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59) : null; }
+function dLocal(s){ if (!s) return ""; const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? parseDay(s) : new Date(s); if (!d || isNaN(d)) return String(s).slice(0, 10); return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); }
+function today(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function pct(x){ return x == null || isNaN(x) ? "n/a" : (x * 100).toFixed(x < 0.1 ? 2 : 1) + "%"; }
+function title(s){ return String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()); }
+function prodName(it){ return (it.prods && it.prods[0] ? title(it.prods[0].vendor) + " " + title(it.prods[0].product) : title(it.vendor) + " " + title(it.product)).trim() || "Unknown product"; }
+function tierOf(k){ return TIERS.find((t) => t.k === k); }
+function plural(n, w){ return n + " " + w + (n === 1 ? "" : "s"); }
+
+function setSrc(k, v, note){
+  src[k] = v; src[k + "n"] = note || "";
+  $("status").innerHTML = ["KEV", "NVD", "EPSS"].map((n) => {
+    const s = src[n] || ""; const cls = s === "ok" ? "ok" : s === "err" ? "err" : s === "run" ? "run" : "";
+    return `<span class="src"><span class="dot ${cls}"></span>${n}${src[n + "n"] ? " &middot; " + esc(src[n + "n"]) : ""}</span>`;
+  }).join("");
+}
+
+async function getJSON(url, headers){
+  const r = await fetch(url, { headers: headers || {} });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+/* sources */
+async function loadKEV(){
+  setSrc("KEV", "run", "loading");
+  for (const u of KEV_URLS){
+    try { const j = await getJSON(u); if (j && j.vulnerabilities){ setSrc("KEV", "ok", j.vulnerabilities.length + " in catalogue"); return j.vulnerabilities; } } catch(e){}
+  }
+  setSrc("KEV", "err", "unavailable");
+  return [];
+}
+
+function nvdGap(){ return $("nvdKey").value.trim() ? 700 : 6500; }
+async function nvdQuery(params, label, progEl){
+  const key = $("nvdKey").value.trim();
+  const hdr = key ? { apiKey: key } : {};
+  const pe = progEl || $("prog");
+  let start = 0, total = 1, out = [];
+  while (start < total){
+    const url = NVD + "?" + params + "&noRejected&resultsPerPage=2000&startIndex=" + start;
+    pe.textContent = "NVD: " + label + (total > 1 ? " (" + start + " of " + total + ")" : "") + "...";
+    let j = null;
+    for (let a = 0; a < 3 && !j; a++){
+      try { j = await getJSON(url, hdr); } catch(e){ if (a === 2) throw e; pe.textContent = "NVD busy, retrying in a few seconds..."; await sleep(nvdGap() + 2000); }
+    }
+    total = j.totalResults || 0;
+    out = out.concat(j.vulnerabilities || []);
+    start += j.resultsPerPage || 2000;
+    if (start < total) await sleep(nvdGap());
+  }
+  return out;
+}
+
+async function loadEPSS(ids){
+  setSrc("EPSS", "run", "scoring");
+  const map = {};
+  const chunks = [];
+  for (let i = 0; i < ids.length; i += 80) chunks.push(ids.slice(i, i + 80));
+  let fails = 0, done = 0;
+  const worker = async () => {
+    while (chunks.length){
+      const c = chunks.shift();
+      try {
+        const j = await getJSON("https://api.first.org/data/v1/epss?cve=" + c.join(","));
+        (j.data || []).forEach((d) => { map[d.cve] = { e: parseFloat(d.epss), p: parseFloat(d.percentile) }; });
+      } catch(e){ fails++; }
+      done++;
+      $("prog").textContent = "EPSS: " + done + " batches scored...";
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  setSrc("EPSS", fails && !Object.keys(map).length ? "err" : "ok", Object.keys(map).length + " scored" + (fails ? ", " + fails + " batch errors" : ""));
+  return map;
+}
+
+/* parse */
+function pickCvss(m){
+  if (!m) return null;
+  const names = { cvssMetricV40: "v4.0", cvssMetricV31: "v3.1", cvssMetricV30: "v3.0", cvssMetricV2: "v2.0" };
+  for (const k of Object.keys(names)){
+    const arr = m[k]; if (!arr || !arr.length) continue;
+    const pri = arr.find((x) => x.type === "Primary") || arr[0];
+    const d = pri.cvssData || {};
+    return { s: d.baseScore, sev: d.baseSeverity || pri.baseSeverity || "", v: d.vectorString || "", ver: names[k] };
+  }
+  return null;
+}
+
+function parseCpes(cfgs){
+  const prods = new Map();
+  (cfgs || []).forEach((c) => (c.nodes || []).forEach((n) => (n.cpeMatch || []).forEach((m) => {
+    if (!m.vulnerable) return;
+    const p = String(m.criteria || "").split(":");
+    const vendor = p[3] || "", product = p[4] || "", ver = p[5] || "*";
+    const key = vendor + ":" + product;
+    if (!prods.has(key)) prods.set(key, { vendor, product, ranges: [], raw: [] });
+    const e = prods.get(key);
+    const raw = { si: m.versionStartIncluding || "", se: m.versionStartExcluding || "", ei: m.versionEndIncluding || "", ee: m.versionEndExcluding || "", v: (ver !== "*" && ver !== "-") ? ver : "" };
+    let r = "";
+    if (raw.si) r += "from " + raw.si + " ";
+    if (raw.se) r += "after " + raw.se + " ";
+    if (raw.ee) r += "before " + raw.ee + " (fixed in " + raw.ee + ")";
+    else if (raw.ei) r += "up to and including " + raw.ei;
+    else if (raw.v) r += "version " + raw.v;
+    r = r.trim();
+    if (e.raw.length < 40) e.raw.push(raw);
+    if (r && e.ranges.length < 6 && !e.ranges.includes(r)) e.ranges.push(r);
+  })));
+  return Array.from(prods.values());
+}
+
+function fromNvd(v){
+  const c = v.cve || {};
+  const desc = ((c.descriptions || []).find((d) => d.lang === "en") || {}).value || "";
+  const prods = parseCpes(c.configurations);
+  return {
+    id: c.id, pub: c.published, status: c.vulnStatus || "",
+    desc, cvss: pickCvss(c.metrics), prods, refs: (c.references || []).slice(0, 24).map((r) => ({ url: r.url, tags: r.tags || [] })),
+    cwe: ((c.weaknesses || []).flatMap((w) => (w.description || []).map((d) => d.value)).filter((x) => /^CWE-\d+/.test(x)))[0] || "",
+    vendor: prods[0] ? prods[0].vendor : "", product: prods[0] ? prods[0].product : "",
+    kev: c.cisaExploitAdd ? { added: c.cisaExploitAdd, due: c.cisaActionDue, action: c.cisaRequiredAction, name: c.cisaVulnerabilityName } : null
+  };
+}
+
+function mergeKev(it, k){
+  it.kev = it.kev || {};
+  it.kev.added = it.kev.added || k.dateAdded;
+  it.kev.due = it.kev.due || k.dueDate;
+  it.kev.action = it.kev.action || k.requiredAction;
+  it.kev.name = it.kev.name || k.vulnerabilityName;
+  it.kev.rw = k.knownRansomwareCampaignUse === "Known";
+  if (!it.vendor) it.vendor = k.vendorProject;
+  if (!it.product) it.product = k.product;
+  it.kvendor = k.vendorProject; it.kproduct = k.product;
+  if (!it.desc) it.desc = k.shortDescription;
+}
+
+function rate(it){
+  const s = it.cvss && typeof it.cvss.s === "number" ? it.cvss.s : null;
+  const e = it.epss ? it.epss.e : null;
+  if (it.kev || (s !== null && s >= 9 && e !== null && e >= 0.5)) return "act";
+  if ((s !== null && s >= 7) || (e !== null && e >= 0.1)) return "high";
+  if ((s !== null && s >= 4) || (e !== null && e >= 0.01)) return "med";
+  return "low";
+}
+
+function fixLinks(it){
+  const want = ["Patch", "Vendor Advisory", "Mitigation", "Release Notes"];
+  return (it.refs || []).filter((r) => r.tags.some((t) => want.includes(t)));
+}
+
+function dueInfo(it){
+  if (!it.kev || !it.kev.due) return null;
+  const d = parseDay(it.kev.due); if (!d) return null;
+  const days = Math.ceil((d.getTime() - Date.now()) / DAY) - 1;
+  return { days, late: days < 0, soon: days >= 0 && days <= 3 };
+}
+
+/* inventory */
+let INV = J("sw-vuln-inv", null);
+let ENT = null, INVIDX = null;
+const VSTOP = new Set(["inc", "corp", "corporation", "llc", "ltd", "limited", "software", "systems", "technologies", "the", "co", "gmbh", "project", "foundation"]);
+function tok(s){ return String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+function vnum(s){ return String(s || "").split(/[^0-9]+/).filter(Boolean).map(Number); }
+function vcmp(a, b){
+  const pa = vnum(a), pb = vnum(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++){ const x = pa[i] || 0, y = pb[i] || 0; if (x !== y) return x < y ? -1 : 1; }
+  return 0;
+}
+function inRange(ver, r){
+  if (!ver || !vnum(ver).length) return null;
+  if (r.v) return vcmp(ver, r.v) === 0 ? true : null;
+  if (!r.si && !r.se && !r.ee && !r.ei) return null;
+  if (r.si && vcmp(ver, r.si) < 0) return false;
+  if (r.se && vcmp(ver, r.se) <= 0) return false;
+  if (r.ee && vcmp(ver, r.ee) >= 0) return false;
+  if (r.ei && vcmp(ver, r.ei) > 0) return false;
+  return true;
+}
+function buildIdx(){
+  ENT = null; INVIDX = null;
+  if (!INV || !INV.e) return;
+  ENT = INV.e.map((e) => ({ n: e[0], v: e[1], vd: e[2], devs: e[3], tk: new Set(tok(e[0] + " " + e[2])) }));
+  INVIDX = new Map();
+  ENT.forEach((e, i) => e.tk.forEach((t) => { if (!INVIDX.has(t)) INVIDX.set(t, []); INVIDX.get(t).push(i); }));
+}
+function matchProd(vendor, product){
+  if (!INVIDX) return [];
+  const vt = tok(vendor).filter((t) => !VSTOP.has(t));
+  const pt = tok(product).filter((t) => !/^\d+h\d$/.test(t));
+  if (!pt.length) return [];
+  const key = pt.slice().sort((a, b) => b.length - a.length)[0];
+  return (INVIDX.get(key) || []).filter((i) => {
+    const e = ENT[i];
+    return pt.every((t) => e.tk.has(t)) && (!vt.length || vt.some((t) => e.tk.has(t)) || vt.join("") === pt.join(""));
+  });
+}
+function invMatch(it){
+  if (!ENT) return null;
+  const conf = new Set(), poss = new Set(), ok = new Set();
+  let any = false;
+  (it.prods || []).forEach((p) => matchProd(p.vendor, p.product).forEach((i) => {
+    any = true;
+    const e = ENT[i];
+    let res = null;
+    if (p.raw && p.raw.length){ const rs = p.raw.map((r) => inRange(e.v, r)); if (rs.includes(true)) res = true; else if (rs.length && rs.every((x) => x === false)) res = false; }
+    e.devs.forEach((d) => (res === true ? conf : res === false ? ok : poss).add(d));
+  }));
+  if (!(it.prods || []).length && it.kproduct) matchProd(it.kvendor, it.kproduct).forEach((i) => { any = true; ENT[i].devs.forEach((d) => poss.add(d)); });
+  if (!any) return null;
+  conf.forEach((d) => { poss.delete(d); ok.delete(d); });
+  poss.forEach((d) => ok.delete(d));
+  return { c: Array.from(conf).sort(), p: Array.from(poss).sort(), ok: ok.size };
+}
+
+function csvParse(text){
+  const rows = []; let row = [], f = "", q = false;
+  const s = text.replace(/^\ufeff/, "");
+  const first = s.split(/\r?\n/)[0] || "";
+  const cn = (c) => first.split(c).length;
+  const dl = cn("\t") > cn(",") && cn("\t") > cn(";") ? "\t" : (cn(";") > cn(",") ? ";" : ",");
+  for (let i = 0; i < s.length; i++){
+    const ch = s[i];
+    if (q){ if (ch === "\u0022"){ if (s[i + 1] === "\u0022"){ f += ch; i++; } else q = false; } else f += ch; }
+    else if (ch === "\u0022") q = true;
+    else if (ch === dl){ row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r"){ if (ch === "\r" && s[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += ch;
+  }
+  if (f || row.length){ row.push(f); rows.push(row); }
+  return rows.filter((r) => r.some((c) => String(c).trim()));
+}
+
+function buildInventory(rows, file){
+  if (rows.length < 2) throw new Error("No data rows found");
+  let hi = 0;
+  for (let i = 0; i < Math.min(rows.length, 10); i++){ if (rows[i].some((c) => /computer|device|host|software|product|version|name/i.test(c))){ hi = i; break; } }
+  const H = rows[hi].map((h) => String(h).trim().toLowerCase());
+  const find = (re, not) => H.findIndex((h) => re.test(h) && !(not && not.test(h)));
+  const cDev = find(/^(computer|device|host ?name|hostname|machine|asset ?name|computer ?name|device ?name|asset)$/) >= 0 ? find(/^(computer|device|host ?name|hostname|machine|asset ?name|computer ?name|device ?name|asset)$/) : find(/computer|device|host|machine|asset/, /id$|type|model|manufacturer|version|os/);
+  const cSw = find(/software|application|product|program|title|display ?name|^name$/, /version|publisher|vendor|computer|device|host|id$/);
+  const cVer = find(/version/, /os|operating|bios|agent/);
+  const cVd = find(/publisher|vendor|manufacturer/, /model/);
+  const cOs = find(/operating ?system|^os$|^os ?name$|os caption/, /version|build/);
+  const cOsV = find(/os ?version|os ?build|^build$|operating ?system ?version/);
+  const agg = new Map(); const devs = new Set();
+  const add = (n, v, vd, d) => {
+    n = String(n || "").trim(); if (!n) return;
+    v = String(v || "").trim(); vd = String(vd || "").trim();
+    const k = (n + "|" + v).toLowerCase();
+    if (!agg.has(k)) agg.set(k, [n, v, vd, new Set()]);
+    agg.get(k)[3].add(d);
+  };
+  for (let i = hi + 1; i < rows.length; i++){
+    const r = rows[i];
+    const d = (cDev >= 0 ? String(r[cDev] || "").trim() : "") || "Row " + i;
+    devs.add(d);
+    if (cSw >= 0) add(r[cSw], cVer >= 0 ? r[cVer] : "", cVd >= 0 ? r[cVd] : "", d);
+    if (cOs >= 0) add(r[cOs], cOsV >= 0 ? r[cOsV] : "", "", d);
+  }
+  if (!agg.size) throw new Error("Could not find a software, product or operating system column");
+  return { file, t: Date.now(), devices: devs.size, cols: [cDev, cSw, cVer, cVd, cOs].filter((x) => x >= 0).map((x) => rows[hi][x]), e: Array.from(agg.values()).map((a) => [a[0], a[1], a[2], Array.from(a[3])]) };
+}
+
+function loadXlsxLib(){
+  return new Promise((res, rej) => {
+    if (window.XLSX) return res(window.XLSX);
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+    s.onload = () => res(window.XLSX); s.onerror = () => rej(new Error("Could not load the Excel reader, save as CSV instead"));
+    document.head.appendChild(s);
+  });
+}
+
+async function onInvFile(file){
+  try {
+    $("invStat").textContent = "Reading " + file.name + "...";
+    let rows;
+    if (/\.xlsx?$/i.test(file.name)){
+      const X = await loadXlsxLib();
+      const wb = X.read(await file.arrayBuffer(), { type: "array" });
+      rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+    } else rows = csvParse(await file.text());
+    INV = buildInventory(rows, file.name);
+    if (!JS("sw-vuln-inv", INV)) toast("Inventory too large to remember, it will work until you close the page");
+    buildIdx(); enrich(); render(); paintInv();
+    toast("Inventory loaded");
+  } catch(e){ $("invStat").textContent = "Error: " + e.message; }
+}
+
+function paintInv(){
+  if (!INV){ $("invSum").textContent = "(none loaded)"; $("invStat").textContent = "No inventory loaded."; return; }
+  const hits = items.filter((i) => i.inv && i.inv.c.length).length;
+  $("invSum").textContent = "(" + plural(INV.devices, "device") + (items.length ? ", " + plural(hits, "alert") + " confirmed" : "") + ")";
+  $("invStat").textContent = INV.file + ": " + plural(INV.devices, "device") + ", " + INV.e.length + " unique products/versions. Columns used: " + INV.cols.join(", ") + ". Loaded " + new Date(INV.t).toLocaleString("en-GB") + ".";
+}
+
+/* enrich and load */
+function watchTerms(){ return $("watch").value.toLowerCase().split(",").map((s) => s.trim()).filter(Boolean); }
+function vname(v){ return String(v || "").toLowerCase().replace(/_/g, " ").trim(); }
+function enrich(){
+  const t = watchTerms();
+  items.forEach((it) => {
+    const names = (it.prods || []).map((p) => p.vendor + " " + p.product).concat([it.vendor, it.product, it.kvendor || "", it.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
+    const d = (it.desc || "").toLowerCase();
+    it.stack = t.some((x) => names.includes(x) || (x.length >= 5 && d.includes(x)));
+    it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*")));
+    it.fixes = fixLinks(it);
+    it.isNew = !FIRST_VISIT && !PREV_SEEN.has(it.id);
+    it.due = dueInfo(it);
+    it.inv = invMatch(it);
+  });
+}
+
+function saveCache(days){
+  try {
+    const keep = ["id", "pub", "status", "desc", "cvss", "prods", "refs", "cwe", "vendor", "product", "kev", "kvendor", "kproduct", "newKev", "epss", "tier"];
+    const slim = items.map((it) => { const o = {}; keep.forEach((k) => { if (it[k] !== undefined) o[k] = it[k]; }); return o; });
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), days, items: slim }));
+  } catch(e){ try { localStorage.removeItem(CACHE_KEY); } catch(x){} }
+}
+function loadCache(){
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+    if (!c || !c.items || String(c.days) !== $("win").value) return 0;
+    items = c.items; lastLoad = c.t;
+    enrich(); saveSeen();
+    $("prog").textContent = "Showing results from " + new Date(c.t).toLocaleString("en-GB") + ". " + items.length + " vulnerabilities.";
+    ["KEV", "NVD", "EPSS"].forEach((k) => setSrc(k, "ok", "cached"));
+    render(); paintInv();
+    return c.t;
+  } catch(e){ return 0; }
+}
+
+async function load(auto){
+  if (loading) return;
+  loading = true;
+  const btn = $("loadBtn"); btn.disabled = true; btn.textContent = "Fetching...";
+  const prevIds = new Set(items.map((i) => i.id));
+  const days = parseInt($("win").value, 10);
+  const end = new Date(), start = new Date(end.getTime() - days * DAY);
+  const map = new Map();
+  try {
+    const kevAll = await loadKEV();
+    KEVIDX = new Map(kevAll.map((k) => [k.cveID, k]));
+    setSrc("NVD", "run", "loading");
+    let nvdOk = true, nvdCount = 0;
+    try {
+      const pub = await nvdQuery("pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end), "new CVEs");
+      pub.forEach((v) => { const it = fromNvd(v); if (it.id) map.set(it.id, it); });
+      nvdCount += pub.length;
+      await sleep(nvdGap());
+      const kq = await nvdQuery("kevStartDate=" + nvdDate(start) + "&kevEndDate=" + nvdDate(end), "newly exploited");
+      kq.forEach((v) => { const it = fromNvd(v); if (!it.id) return; it.newKev = true; map.set(it.id, it); });
+      nvdCount += kq.length;
+    } catch(e){ nvdOk = false; setSrc("NVD", "err", "failed: " + e.message); }
+    if (nvdOk) setSrc("NVD", "ok", nvdCount + " records");
+    const cut = start.getTime() - DAY;
+    kevAll.forEach((k) => {
+      const added = new Date(k.dateAdded).getTime();
+      if (added >= cut && !map.has(k.cveID)) map.set(k.cveID, { id: k.cveID, pub: k.dateAdded, desc: k.shortDescription, cvss: null, prods: [], refs: [], cwe: (k.cwes || [])[0] || "", vendor: k.vendorProject, product: k.product, newKev: true });
+    });
+    map.forEach((it) => { const k = KEVIDX.get(it.id); if (k) mergeKev(it, k); });
+    const next = Array.from(map.values());
+    if (!next.length) throw new Error("No data returned from any source");
+    const ep = await loadEPSS(next.map((i) => i.id));
+    next.forEach((it) => { it.epss = ep[it.id] || null; it.tier = rate(it); });
+    items = next; lastLoad = Date.now();
+    enrich(); saveCache(days); saveSeen();
+    $("prog").textContent = "Updated " + new Date().toLocaleString("en-GB") + ". " + items.length + " vulnerabilities in the last " + plural(days, "day") + ".";
+    if (auto) notifyNew(prevIds);
+  } catch(e){
+    $("prog").textContent = "Error: " + e.message + ". Check your connection, or add an NVD API key if rate limited.";
+  }
+  loading = false;
+  btn.disabled = false; btn.textContent = "Refresh";
+  render(); paintInv();
+  if (NOC.on) nocPaint(true);
+}
+
+/* filter */
+function isFixable(it){ return it.fixes.length || (it.kev && it.kev.action) || (it.prods || []).some((p) => p.ranges.some((r) => r.includes("fixed in"))); }
+function filtered(skipV){
+  const q = $("q").value.trim().toLowerCase();
+  let out = items.filter((it) => {
+    if (F.tiers.size && !F.tiers.has(it.tier)) return false;
+    if (F.done === "hide" && DONE[it.id]) return false;
+    if (!skipV && VSEL.size && !(it.vset || []).some((v) => VSEL.has(v))) return false;
+    if (F.stack && !it.stack) return false;
+    if (F.kev && !it.kev) return false;
+    if (F.nw && !it.isNew) return false;
+    if (F.due && !(it.due && (it.due.late || it.due.soon) && !DONE[it.id])) return false;
+    if (F.inv && !(it.inv && (it.inv.c.length || it.inv.p.length))) return false;
+    if (F.fix && !isFixable(it)) return false;
+    if (q){
+      const dn = DONE[it.id] || {};
+      const hay = (it.id + " " + (it.vset || []).join(" ") + " " + it.product + " " + it.desc + " " + (it.cwe || "") + " " + (dn.tk || "") + " " + (dn.note || "")).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const s = $("sort").value;
+  const cv = (i) => (i.cvss && i.cvss.s) || 0, ep = (i) => (i.epss && i.epss.e) || 0;
+  const risk = (i) => TR[i.tier] * 1000 + (i.inv && i.inv.c.length ? 400 : 0) + (i.stack ? 300 : 0) + ep(i) * 100 + cv(i) * 10;
+  if (s === "risk") out.sort((a, b) => risk(b) - risk(a));
+  else if (s === "due") out.sort((a, b) => ((a.due ? a.due.days : 9999) - (b.due ? b.due.days : 9999)) || risk(b) - risk(a));
+  else if (s === "new") out.sort((a, b) => String(b.pub).localeCompare(String(a.pub)));
+  else if (s === "epss") out.sort((a, b) => ep(b) - ep(a));
+  else if (s === "inv") out.sort((a, b) => ((b.inv ? b.inv.c.length * 1000 + b.inv.p.length : 0) - (a.inv ? a.inv.c.length * 1000 + a.inv.p.length : 0)) || risk(b) - risk(a));
+  else out.sort((a, b) => cv(b) - cv(a));
+  return out.filter((i) => !DONE[i.id]).concat(out.filter((i) => DONE[i.id]));
+}
+
+/* render */
+function renderTiers(){
+  $("tiers").innerHTML = TIERS.map((t) => {
+    const all = items.filter((i) => i.tier === t.k);
+    const n = all.filter((i) => !DONE[i.id]).length, d = all.length - n;
+    return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}"><b>${n}</b><span>${t.n} open${d ? " &middot; " + d + " done" : ""}</span></button>`;
+  }).join("");
+}
+
+function renderVendors(){
+  const base = filtered(true);
+  const cnt = new Map();
+  base.forEach((it) => (it.vset || []).forEach((v) => cnt.set(v, (cnt.get(v) || 0) + 1)));
+  VSEL.forEach((v) => { if (!cnt.has(v)) cnt.set(v, 0); });
+  const terms = watchTerms();
+  const q = $("vq").value.trim().toLowerCase();
+  const w = (v) => terms.some((t) => v.includes(t) || t.includes(v));
+  const list = Array.from(cnt.entries()).filter(([v]) => !q || v.includes(q));
+  list.sort((a, b) => (VSEL.has(b[0]) - VSEL.has(a[0])) || (w(b[0]) - w(a[0])) || (b[1] - a[1]) || a[0].localeCompare(b[0]));
+  const lim = VMORE || q ? 300 : 12;
+  let h = list.slice(0, lim).map(([v, n]) => `<button class="chip${VSEL.has(v) ? " on" : ""}${w(v) ? " w" : ""}" data-v="${esc(v)}">${esc(title(v))}<span class="n">${n}</span></button>`).join("");
+  if (list.length > 12 && !q) h += `<button class="chip ghost" data-vmore="1">${VMORE ? "Show fewer" : "+" + (list.length - 12) + " more"}</button>`;
+  if (VSEL.size) h += `<button class="chip ghost" data-vclear="1">Clear vendors</button>`;
+  if (terms.length) h += `<button class="chip ghost" data-vstack="1">Select my stack</button>`;
+  $("vendors").innerHTML = h || `<span class="hint">No vendors in this view</span>`;
+}
+
+function dueTag(it){
+  if (!it.due || DONE[it.id]) return it.kev && it.kev.due ? `<span class="tag kev">KEV due ${esc(dLocal(it.kev.due))}</span>` : (it.kev ? `<span class="tag kev">KEV</span>` : "");
+  if (it.due.late) return `<span class="tag late">OVERDUE ${-it.due.days}D</span>`;
+  if (it.due.soon) return `<span class="tag soon">${it.due.days === 0 ? "DUE TODAY" : "DUE IN " + it.due.days + "D"}</span>`;
+  return `<span class="tag kev">KEV due ${esc(dLocal(it.kev.due))}</span>`;
+}
+
+function invTag(it){
+  if (!it.inv) return "";
+  if (it.inv.c.length) return `<span class="tag dev">AFFECTS ${plural(it.inv.c.length, "DEVICE").toUpperCase()}</span>`;
+  if (it.inv.p.length) return `<span class="tag soon">POSSIBLY ${it.inv.p.length}</span>`;
+  if (it.inv.ok) return `<span class="tag ok">${it.inv.ok} PATCHED</span>`;
+  return "";
+}
+
+function doneForm(it){
+  const d = DONE[it.id] || {};
+  return `<div class="dform">
+    <input id="tk_${esc(it.id)}" placeholder="Ticket number" value="${esc(d.tk || "")}" aria-label="Ticket number">
+    <textarea id="nt_${esc(it.id)}" rows="2" placeholder="Notes: what was done, sites patched, exceptions" aria-label="Notes">${esc(d.note || "")}</textarea>
+    <div class="row"><button class="btn pri" data-save="${esc(it.id)}">Save as dealt with</button><button class="btn" data-cancel="1">Cancel</button></div>
+  </div>`;
+}
+
+function card(it){
+  const t = tierOf(it.tier);
+  const dn = DONE[it.id];
+  const id = esc(it.id);
+  if (dn && F.done === "collapse" && !OPEN.has(it.id) && EDIT !== it.id){
+    return `<article class="card done" style="--c:${t.c}"><div class="top"><span class="badge">${t.n}</span><span class="cve mono">${id}</span><span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}</span><span class="hint">${esc(prodName(it))}</span>
+      <span class="nums"><button class="btn" data-expand="${id}">Expand</button><button class="btn" data-undo="${id}">Undo</button></span></div>${dn.note ? `<div class="dnote">${esc(dn.note)}</div>` : ""}</article>`;
+  }
+  const tags = [dueTag(it)];
+  if (it.isNew) tags.unshift(`<span class="tag new">NEW</span>`);
+  if (it.kev && it.kev.rw) tags.push(`<span class="tag rw">RANSOMWARE</span>`);
+  tags.push(invTag(it));
+  if (it.stack) tags.push(`<span class="tag stack">STACK</span>`);
+  if (it.newKev && it.pub && new Date(it.pub) < new Date(Date.now() - 60 * DAY)) tags.push(`<span class="tag">OLD CVE, NEWLY EXPLOITED</span>`);
+  if (dn) tags.push(`<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}</span>`);
+  const prods = it.prods || [];
+  const prod = prods.length ? prods.slice(0, 3).map((p) => title(p.vendor) + " " + title(p.product)).join(", ") + (prods.length > 3 ? " +" + (prods.length - 3) + " more" : "") : prodName(it);
+  const ranges = prods.filter((p) => p.ranges.length).slice(0, 8).map((p) => `<li><b>${esc(title(p.vendor) + " " + title(p.product))}:</b> ${esc(p.ranges.join("; "))}</li>`).join("");
+  const fixes = it.fixes.slice(0, 10).map((r) => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a> <span class="hint">${esc(r.tags.join(", "))}</span></li>`).join("");
+  const other = (it.refs || []).filter((r) => !it.fixes.includes(r)).slice(0, 6).map((r) => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></li>`).join("");
+  const inv = it.inv ? `<div><h4>Your inventory</h4>${it.inv.c.length ? `<div><b>Affected (${it.inv.c.length}):</b> ${esc(it.inv.c.slice(0, 40).join(", "))}${it.inv.c.length > 40 ? " +" + (it.inv.c.length - 40) + " more" : ""}</div>` : ""}${it.inv.p.length ? `<div><b>Possibly affected (${it.inv.p.length}):</b> ${esc(it.inv.p.slice(0, 40).join(", "))}${it.inv.p.length > 40 ? " +" + (it.inv.p.length - 40) + " more" : ""}</div>` : ""}${it.inv.ok ? `<div class="hint">${plural(it.inv.ok, "device")} already on a fixed version.</div>` : ""}</div>` : "";
+  return `<article class="card" style="--c:${t.c}">
+    <div class="top"><span class="badge">${t.n}</span><a class="cve mono" href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener">${id}</a>${tags.join("")}
+    <span class="nums"><span>CVSS <b>${it.cvss && it.cvss.s != null ? esc(it.cvss.s) : "n/a"}</b></span><span>EPSS <b>${pct(it.epss && it.epss.e)}</b></span><span>${esc(dLocal(it.pub))}</span></span></div>
+    <div class="prod">${esc(prod)}</div>
+    <p class="desc">${esc(it.desc)}</p>
+    ${dn && dn.note && EDIT !== it.id ? `<div class="dnote"><b>Notes:</b> ${esc(dn.note)}</div>` : ""}
+    <details><summary>Fix and patch details</summary><div class="fix">
+      ${it.kev && it.kev.action ? `<div><h4>Required action (CISA)</h4>${esc(it.kev.action)}${it.kev.due ? ` <span class="hint">Due ${esc(dLocal(it.kev.due))}</span>` : ""}</div>` : ""}
+      ${inv}
+      ${ranges ? `<div><h4>Affected versions</h4><ul>${ranges}</ul></div>` : ""}
+      ${fixes ? `<div><h4>Patches and vendor advisories</h4><ul>${fixes}</ul></div>` : `<div><h4>Patches and vendor advisories</h4><span class="hint">No tagged patch link yet. NVD status: ${esc(it.status || "n/a")}. Check the vendor advisory or references.</span></div>`}
+      ${other ? `<div><h4>Other references</h4><ul>${other}</ul></div>` : ""}
+      <div class="hint mono">${it.cvss ? esc("CVSS " + it.cvss.ver + " " + (it.cvss.v || "")) : "No CVSS yet"}${it.cwe ? " &middot; " + esc(it.cwe) : ""}${it.epss ? " &middot; EPSS percentile " + pct(it.epss.p) : ""}</div>
+    </div></details>
+    ${EDIT === it.id ? doneForm(it) : ""}
+    <div class="act"><button class="btn" data-mail="${id}">Email ticket</button><button class="btn" data-copy="${id}">Copy ticket text</button>
+      ${dn ? `<button class="btn" data-edit="${id}">Edit ticket and notes</button><button class="btn" data-undo="${id}">Mark open again</button>${OPEN.has(it.id) ? `<button class="btn" data-expand="${id}">Collapse</button>` : ""}` : (EDIT === it.id ? "" : `<button class="btn pri" data-edit="${id}">Mark dealt with</button>`)}
+    </div>
+  </article>`;
+}
+
+function render(){
+  renderTiers();
+  renderVendors();
+  [["fStack", F.stack], ["fKev", F.kev], ["fFix", F.fix], ["fNew", F.nw], ["fDue", F.due], ["fInv", F.inv]].forEach(([id, on]) => $(id).classList.toggle("on", on));
+  $("fDone").textContent = DMODES[F.done];
+  const nNew = items.filter((i) => i.isNew).length;
+  const nDue = items.filter((i) => i.due && (i.due.late || i.due.soon) && !DONE[i.id]).length;
+  const nInv = items.filter((i) => i.inv && (i.inv.c.length || i.inv.p.length)).length;
+  $("fNew").innerHTML = `New since last visit<span class="n">${nNew}</span>`;
+  $("fDue").innerHTML = `Due soon or overdue<span class="n">${nDue}</span>`;
+  $("fInv").innerHTML = ENT ? `In my inventory<span class="n">${nInv}</span>` : "In my inventory";
+  const openAct = items.filter((i) => i.tier === "act" && !DONE[i.id]).length;
+  document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
+  if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; return; }
+  const list = filtered();
+  $("count").textContent = list.length + " of " + items.length + " shown";
+  $("list").innerHTML = list.length ? list.slice(0, shown).map(card).join("") : `<div class="empty">No alerts match. Tap a tier above to add or remove it from the view.</div>`;
+  $("moreBtn").hidden = list.length <= shown;
+  const tk = EDIT && document.getElementById("tk_" + EDIT); if (tk && document.activeElement !== tk && !tk.value) tk.focus();
+}
+
+/* ticket text */
+function ticket(it){
+  const t = tierOf(it.tier);
+  const L = [];
+  const prods = it.prods || [];
+  const prod = prods.length ? prods.map((p) => title(p.vendor) + " " + title(p.product)).slice(0, 6).join(", ") : prodName(it);
+  L.push("VULNERABILITY ALERT: " + it.id);
+  L.push("Rating: " + t.n + " (suggested priority " + t.p + ")" + (it.stack ? ", matches our stack watchlist" : ""));
+  L.push("Product: " + prod);
+  if (it.due) L.push("SLA: " + (it.due.late ? "OVERDUE by " + plural(-it.due.days, "day") : "due " + dLocal(it.kev.due) + " (" + plural(it.due.days, "day") + " left)"));
+  L.push("", "SUMMARY", it.desc || "No description yet.", "", "RISK");
+  L.push("CVSS: " + (it.cvss && it.cvss.s != null ? it.cvss.s + " " + (it.cvss.sev || "") + " (" + it.cvss.ver + ")" : "not yet scored"));
+  if (it.cvss && it.cvss.v) L.push("Vector: " + it.cvss.v);
+  L.push("EPSS: " + (it.epss ? pct(it.epss.e) + " chance of exploitation in 30 days (percentile " + pct(it.epss.p) + ")" : "n/a"));
+  if (it.kev){
+    L.push("Known exploited (CISA KEV): YES, added " + dLocal(it.kev.added) + (it.kev.due ? ", remediation due " + dLocal(it.kev.due) : ""));
+    if (it.kev.rw) L.push("Known ransomware use: YES");
+  } else L.push("Known exploited (CISA KEV): No");
+  if (it.cwe) L.push("Weakness: " + it.cwe);
+  L.push("Published: " + dLocal(it.pub));
+  if (it.inv){
+    L.push("", "OUR INVENTORY");
+    if (it.inv.c.length) L.push("Affected (" + it.inv.c.length + "): " + it.inv.c.slice(0, 60).join(", ") + (it.inv.c.length > 60 ? " +" + (it.inv.c.length - 60) + " more" : ""));
+    if (it.inv.p.length) L.push("Possibly affected, verify version (" + it.inv.p.length + "): " + it.inv.p.slice(0, 60).join(", ") + (it.inv.p.length > 60 ? " +" + (it.inv.p.length - 60) + " more" : ""));
+    if (it.inv.ok) L.push("Already on a fixed version: " + plural(it.inv.ok, "device"));
+  }
+  L.push("", "REMEDIATION");
+  if (it.kev && it.kev.action) L.push("Required action: " + it.kev.action);
+  const rg = prods.filter((p) => p.ranges.length).slice(0, 8);
+  if (rg.length){ L.push("Affected versions:"); rg.forEach((p) => L.push("- " + title(p.vendor) + " " + title(p.product) + ": " + p.ranges.join("; "))); }
+  if (it.fixes.length){ L.push("Patches and advisories:"); it.fixes.slice(0, 8).forEach((r) => L.push("- " + r.url)); }
+  else L.push("No tagged patch link yet, check the vendor advisory.");
+  L.push("NVD: https://nvd.nist.gov/vuln/detail/" + it.id);
+  const dn = DONE[it.id];
+  if (dn){ L.push("", "STATUS", "Dealt with " + dLocal(dn.t) + (dn.tk ? ", ticket " + dn.tk : "")); if (dn.note) L.push("Notes: " + dn.note); }
+  L.push("", "SUGGESTED TICKET STEPS");
+  L.push("1. Identify affected assets and versions across managed estates");
+  L.push("2. Apply the vendor patch or mitigation above" + (it.kev && it.kev.due ? " before " + dLocal(it.kev.due) : ""));
+  L.push("3. Verify the fixed version is installed and the service is healthy");
+  L.push("4. Record affected sites and evidence, then close");
+  L.push("", "Generated by Vulnerability Alerts, " + new Date().toLocaleString("en-GB") + ". Sources: CISA KEV, NIST NVD, FIRST EPSS.");
+  return L.join("\n");
+}
+function subj(it){ return "[" + tierOf(it.tier).n + "] " + it.id + " " + prodName(it) + (it.kev ? " (actively exploited)" : ""); }
+
+function mail(subject, body){
+  const to = $("mailTo").value.trim();
+  if (!to){ $("optsBox").open = true; $("mailTo").focus(); toast("Enter an alert email address in Settings first"); return; }
+  let b = body;
+  const MAX = 6000;
+  if (encodeURIComponent(b).length > MAX){
+    while (encodeURIComponent(b).length > MAX - 200) b = b.slice(0, Math.floor(b.length * 0.9));
+    b += "\n\n[Trimmed to fit the mail link. Use Copy for the full text.]";
+  }
+  window.location.href = "mailto:" + encodeURIComponent(to).replace(/%40/g, "@").replace(/%2C/g, ",") + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(b);
+}
+
+async function copy(text, msg){
+  try { await navigator.clipboard.writeText(text); toast(msg || "Copied"); }
+  catch(e){
+    const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast(msg || "Copied"); } catch(x){ toast("Copy failed"); }
+    ta.remove();
+  }
+}
+function download(name, text, type){
+  try { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: type || "application/json" })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); } catch(e){}
+}
+
+function digest(){
+  const list = filtered().filter((i) => (i.tier === "act" || i.tier === "high") && !DONE[i.id]).slice(0, 20);
+  if (!list.length){ toast("No open ACT NOW or HIGH alerts in the current view"); return null; }
+  const L = ["VULNERABILITY DIGEST: " + list.length + " open priority alerts", "Generated " + new Date().toLocaleString("en-GB"), ""];
+  list.forEach((it, n) => {
+    L.push((n + 1) + ". [" + tierOf(it.tier).n + "] " + it.id + " " + prodName(it));
+    L.push("   CVSS " + (it.cvss && it.cvss.s != null ? it.cvss.s : "n/a") + " | EPSS " + pct(it.epss && it.epss.e) + (it.kev ? " | KEV due " + dLocal(it.kev.due) : "") + (it.due && it.due.late ? " | OVERDUE" : "") + (it.stack ? " | IN OUR STACK" : "") + (it.inv && it.inv.c.length ? " | " + plural(it.inv.c.length, "device") + " affected" : ""));
+    if (it.kev && it.kev.action) L.push("   Action: " + it.kev.action);
+    L.push("   https://nvd.nist.gov/vuln/detail/" + it.id, "");
+  });
+  return { s: "[Vuln digest] " + list.length + " priority alerts " + new Date().toLocaleDateString("en-GB"), b: L.join("\n") };
+}
+
+function csv(){
+  const rows = [["CVE", "Rating", "CVSS", "EPSS", "KEV", "KEV due", "SLA days left", "Stack", "Devices affected", "Devices possible", "Vendor", "Product", "Published", "Dealt with", "Ticket", "Notes", "Summary", "Required action"]];
+  filtered().forEach((it) => { const d = DONE[it.id] || {}; rows.push([it.id, tierOf(it.tier).n, it.cvss && it.cvss.s != null ? it.cvss.s : "", it.epss ? it.epss.e : "", it.kev ? "Yes" : "No", it.kev ? it.kev.due || "" : "", it.due ? it.due.days : "", it.stack ? "Yes" : "No", it.inv ? it.inv.c.length : "", it.inv ? it.inv.p.length : "", it.vendor || "", it.product || "", String(it.pub || "").slice(0, 10), d.t ? d.t.slice(0, 10) : "", d.tk || "", d.note || "", it.desc || "", it.kev ? it.kev.action || "" : ""]); });
+  return rows.map((r) => r.map((v) => "\u0022" + String(v).replace(/\u0022/g, "\u0022\u0022") + "\u0022").join(",")).join("\n");
+}
+
+/* notifications and auto refresh */
+function notifyNew(prevIds){
+  if (!$("notify").checked || !("Notification" in window) || Notification.permission !== "granted") return;
+  const terms = watchTerms();
+  const sent = new Set(J("sw-vuln-notified", []));
+  const fresh = items.filter((i) => i.tier === "act" && !prevIds.has(i.id) && !DONE[i.id] && !sent.has(i.id) && (!terms.length || i.stack || (i.inv && i.inv.c.length)));
+  fresh.slice(0, 5).forEach((i) => { try { const n = new Notification("ACT NOW: " + i.id, { body: prodName(i) + ": " + String(i.desc || "").slice(0, 140), tag: i.id }); n.onclick = () => { window.focus(); $("q").value = i.id; F.tiers.clear(); render(); }; } catch(e){} });
+  fresh.forEach((i) => sent.add(i.id));
+  JS("sw-vuln-notified", Array.from(sent).slice(-500));
+}
+setInterval(() => {
+  const every = NOC.on ? 30 : 60;
+  if (($("autoRef").checked || NOC.on) && !loading && lastLoad && Date.now() - lastLoad > every * 60000) load(true);
+}, 60000);
+
+/* NOC mode */
+const NOC = { on: false, i: 0, timer: null, clock: null };
+function nocList(){ return filtered(false).filter((i) => i.tier === "act" && !DONE[i.id]).concat(F.tiers.has("high") || !F.tiers.size ? filtered(false).filter((i) => i.tier === "high" && !DONE[i.id]).slice(0, 10) : []); }
+function nocPaint(keep){
+  const list = nocList();
+  if (!keep) NOC.i = NOC.i;
+  if (NOC.i >= list.length) NOC.i = 0;
+  const c = (k) => items.filter((i) => i.tier === k && !DONE[i.id]).length;
+  $("nCounts").innerHTML = TIERS.map((t) => `<span style="--c:${t.c}">${c(t.k)} ${t.n}</span>`).join("");
+  $("nInfo").textContent = (list.length ? (NOC.i + 1) + " of " + list.length + " open priority alerts" : "") + (lastLoad ? "  |  Updated " + new Date(lastLoad).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "") + (VSEL.size ? "  |  Vendors: " + Array.from(VSEL).map(title).join(", ") : "");
+  const card = $("nCard");
+  if (!list.length){ card.style.setProperty("--c", "var(--okc)"); card.innerHTML = `<div class="nT" style="color:var(--okc)">ALL CLEAR</div><div class="nId">No open critical alerts</div><div class="nD">Nothing outstanding for the current filters.</div>`; return; }
+  const it = list[NOC.i]; const t = tierOf(it.tier);
+  card.style.setProperty("--c", t.c);
+  const due = it.due ? (it.due.late ? "OVERDUE " + plural(-it.due.days, "day") : "Due in " + plural(it.due.days, "day")) : "";
+  card.innerHTML = `<div class="nT">${t.n}${it.isNew ? " &middot; NEW" : ""}${it.kev && it.kev.rw ? " &middot; RANSOMWARE" : ""}</div>
+    <div class="nId">${esc(it.id)}</div><div class="nP">${esc(prodName(it))}</div>
+    <div class="nM"><span>CVSS ${it.cvss && it.cvss.s != null ? esc(it.cvss.s) : "n/a"}</span><span>EPSS ${pct(it.epss && it.epss.e)}</span>${due ? `<span style="color:${it.due.late ? "var(--act)" : "var(--high)"}">${esc(due)}</span>` : ""}${it.inv && it.inv.c.length ? `<span style="color:var(--act)">${plural(it.inv.c.length, "device")} affected</span>` : ""}</div>
+    <div class="nD">${esc(String(it.desc || "").slice(0, 320))}${String(it.desc || "").length > 320 ? "..." : ""}</div>
+    ${it.kev && it.kev.action ? `<div class="nD"><b style="color:#e8eef1">Action:</b> ${esc(it.kev.action)}</div>` : ""}`;
+}
+function nocTick(){ $("nClock").textContent = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
+function nocStep(d){ const n = nocList().length || 1; NOC.i = (NOC.i + d + n) % n; nocPaint(true); }
+function nocOpen(){
+  NOC.on = true; NOC.i = 0; $("noc").hidden = false; nocTick(); nocPaint();
+  NOC.timer = setInterval(() => nocStep(1), 12000); NOC.clock = setInterval(nocTick, 10000);
+  try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch(e){}
+}
+function nocClose(){
+  NOC.on = false; $("noc").hidden = true; clearInterval(NOC.timer); clearInterval(NOC.clock);
+  try { if (document.fullscreenElement) document.exitFullscreen(); } catch(e){}
+  if (location.hash === "#noc") history.replaceState(null, "", location.pathname);
+}
+
+/* weekly report */
+let REP = { s: "", b: "" };
+function report(){
+  const since = Date.now() - 7 * DAY;
+  const wk = items.filter((i) => new Date(i.pub).getTime() >= since || (i.kev && new Date(i.kev.added).getTime() >= since));
+  const cnt = (arr, k) => arr.filter((i) => i.tier === k).length;
+  const openP = items.filter((i) => (i.tier === "act" || i.tier === "high") && !DONE[i.id]);
+  const late = items.filter((i) => i.due && (i.due.late || i.due.soon) && !DONE[i.id]);
+  const doneWk = Object.keys(DONE).map((id) => Object.assign({ id }, DONE[id])).filter((d) => new Date(d.t).getTime() >= since).sort((a, b) => String(b.t).localeCompare(String(a.t)));
+  const invHit = items.filter((i) => i.inv && i.inv.c.length && !DONE[i.id]);
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const range = new Date(since).toLocaleDateString("en-GB") + " to " + new Date().toLocaleDateString("en-GB");
+  const row = (i) => `<tr><td class="mono">${esc(i.id)}</td><td>${esc(tierOf(i.tier).n)}</td><td>${esc(prodName(i))}</td><td>${i.cvss && i.cvss.s != null ? esc(i.cvss.s) : "n/a"} / ${pct(i.epss && i.epss.e)}</td><td>${i.due ? (i.due.late ? "Overdue " + (-i.due.days) + "d" : "Due " + esc(dLocal(i.kev.due))) : ""}${i.inv && i.inv.c.length ? (i.due ? ", " : "") + plural(i.inv.c.length, "device") : ""}</td></tr>`;
+  const tbl = (arr, empty) => arr.length ? `<table><tr><th>CVE</th><th>Rating</th><th>Product</th><th>CVSS / EPSS</th><th>SLA / devices</th></tr>${arr.map(row).join("")}</table>` : `<p class="hint">${empty}</p>`;
+  $("repBody").innerHTML = `<h2>Vulnerability report</h2><div class="hint">${esc(range)}. Generated ${esc(new Date().toLocaleString("en-GB"))}.${VSEL.size ? " Vendor filter: " + esc(Array.from(VSEL).map(title).join(", ")) + "." : ""}</div>
+    <div class="repKpi"><div style="--c:var(--act)"><b>${cnt(wk, "act")}</b>New ACT NOW</div><div style="--c:var(--high)"><b>${cnt(wk, "high")}</b>New HIGH</div><div style="--c:var(--okc)"><b>${doneWk.length}</b>Dealt with</div><div style="--c:var(--act)"><b>${late.length}</b>Overdue or due soon</div></div>
+    <h3>Overdue or due within 3 days</h3>${tbl(late.slice(0, 30), "Nothing overdue.")}
+    ${ENT ? `<h3>Confirmed in our inventory, still open</h3>${tbl(invHit.slice(0, 30), "No open alerts confirmed against the inventory.")}` : ""}
+    <h3>Open ACT NOW and HIGH (${openP.length})</h3>${tbl(openP.slice(0, 40), "No open priority alerts.")}${openP.length > 40 ? `<p class="hint">+${openP.length - 40} more in the tool.</p>` : ""}
+    <h3>Dealt with this week (${doneWk.length})</h3>${doneWk.length ? `<table><tr><th>CVE</th><th>Date</th><th>Ticket</th><th>Notes</th></tr>${doneWk.map((d) => `<tr><td class="mono">${esc(d.id)}${byId.get(d.id) ? `<div class="hint">${esc(prodName(byId.get(d.id)))}</div>` : (d.prod ? `<div class="hint">${esc(d.prod)}</div>` : "")}</td><td>${esc(dLocal(d.t))}</td><td>${esc(d.tk || "")}</td><td>${esc(d.note || "")}</td></tr>`).join("")}</table>` : `<p class="hint">Nothing marked dealt with this week.</p>`}`;
+  const T = ["VULNERABILITY REPORT " + range, "", "New ACT NOW: " + cnt(wk, "act") + " | New HIGH: " + cnt(wk, "high") + " | Dealt with: " + doneWk.length + " | Overdue or due soon: " + late.length, ""];
+  const tl = (h, arr) => { T.push(h); if (!arr.length) T.push("  None"); arr.forEach((i) => T.push("  " + i.id + " [" + tierOf(i.tier).n + "] " + prodName(i) + (i.due && i.due.late ? " OVERDUE" : "") + (i.inv && i.inv.c.length ? " (" + plural(i.inv.c.length, "device") + ")" : ""))); T.push(""); };
+  tl("OVERDUE OR DUE SOON", late.slice(0, 30));
+  if (ENT) tl("CONFIRMED IN INVENTORY, OPEN", invHit.slice(0, 30));
+  tl("OPEN ACT NOW AND HIGH", openP.slice(0, 40));
+  T.push("DEALT WITH THIS WEEK"); if (!doneWk.length) T.push("  None"); doneWk.forEach((d) => T.push("  " + d.id + " " + dLocal(d.t) + (d.tk ? " ticket " + d.tk : "") + (d.note ? ": " + d.note : "")));
+  REP = { s: "Vulnerability report " + range, b: T.join("\n") };
+  $("rep").hidden = false;
+}
+
+/* Patch Tuesday */
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const PT = { rows: [], src: "", id: "", ex: false, crit: false, dis: false, loaded: false };
+const SEVR = { Critical: 4, Important: 3, Moderate: 2, Low: 1 };
+function patchTuesday(y, m){ const d = new Date(y, m, 1); return new Date(y, m, 1 + ((2 - d.getDay() + 7) % 7) + 7, 18); }
+function ptMonths(){
+  const out = []; const now = new Date(); let y = now.getFullYear(), m = now.getMonth();
+  if (patchTuesday(y, m) > now){ m--; if (m < 0){ m = 11; y--; } }
+  for (let i = 0; i < 6; i++){ out.push({ y, m, id: y + "-" + MON[m], d: patchTuesday(y, m) }); m--; if (m < 0){ m = 11; y--; } }
+  return out;
+}
+function parseCvrf(doc){
+  const pn = {}; ((doc.ProductTree || {}).FullProductName || []).forEach((p) => { pn[p.ProductID] = p.Value; });
+  return (doc.Vulnerability || []).map((v) => {
+    let sev = "", ex = false, pd = false, impact = "";
+    const prods = new Set();
+    (v.Threats || []).forEach((t) => {
+      const val = String((t.Description && t.Description.Value) || "");
+      if (/Exploited:/i.test(val)){ if (/Exploited:\s*Yes/i.test(val)) ex = true; if (/Publicly Disclosed:\s*Yes/i.test(val)) pd = true; }
+      else if (SEVR[val]){ if (SEVR[val] > (SEVR[sev] || 0)) sev = val; }
+      else if (t.Type === 0 && !impact) impact = val;
+      (t.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
+    });
+    const kbs = new Map();
+    (v.Remediations || []).forEach((r) => {
+      const d = String((r.Description && r.Description.Value) || "").trim();
+      if (r.Type === 2 && /^\d{6,8}$/.test(d)){
+        if (!kbs.has(d)) kbs.set(d, { kb: "KB" + d, url: r.URL || "", prods: new Set() });
+        (r.ProductID || []).forEach((id) => { if (pn[id]) kbs.get(d).prods.add(pn[id]); });
+      }
+      (r.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
+    });
+    const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
+    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null, kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods) })), prods: Array.from(prods) };
+  });
+}
+async function ptLoad(){
+  const mo = ptMonths().find((x) => x.id === $("ptMonth").value) || ptMonths()[0];
+  PT.id = mo.id; PT.rows = []; PT.loaded = true;
+  $("ptProg").textContent = "Loading " + mo.id + " from Microsoft...";
+  ptRender();
+  try {
+    const doc = await getJSON(MSRC + mo.id, { Accept: "application/json" });
+    PT.rows = parseCvrf(doc); PT.src = "msrc";
+    $("ptProg").textContent = mo.id + " Patch Tuesday (" + mo.d.toLocaleDateString("en-GB") + "): " + PT.rows.length + " CVEs from the Microsoft Security Response Center.";
+  } catch(e){
+    $("ptProg").textContent = "Microsoft API not reachable from the browser (" + e.message + "). Falling back to NVD, KB numbers will link to the Update Guide...";
+    try {
+      const s = new Date(Date.UTC(mo.d.getFullYear(), mo.d.getMonth(), mo.d.getDate()));
+      const raw = await nvdQuery("sourceIdentifier=secure@microsoft.com&pubStartDate=" + nvdDate(s) + "&pubEndDate=" + nvdDate(new Date(s.getTime() + 2 * DAY)), "Microsoft CVEs", $("ptProg"));
+      PT.rows = raw.map(fromNvd).map((it) => {
+        const sc = it.cvss && it.cvss.s; const ttl = String(it.desc || "").split(/\.\s/)[0];
+        return { id: it.id, title: ttl, sev: sc >= 9 ? "Critical" : sc >= 7 ? "Important" : sc >= 4 ? "Moderate" : "Low", ex: !!(it.kev || KEVIDX.has(it.id)), pd: false, impact: "", cvss: sc || null, kbs: [], prods: it.prods.map((p) => title(p.product)) };
+      });
+      PT.src = "nvd";
+      $("ptProg").textContent = mo.id + ": " + PT.rows.length + " Microsoft CVEs from NVD. Severity estimated from CVSS, exploited taken from CISA KEV. Open each CVE for its KB.";
+    } catch(x){ $("ptProg").textContent = "Could not load " + mo.id + ": " + x.message; }
+  }
+  ptRender();
+}
+function ptFiltered(){
+  const q = $("ptQ").value.trim().toLowerCase();
+  return PT.rows.filter((r) => (!PT.ex || r.ex) && (!PT.crit || r.sev === "Critical") && (!PT.dis || r.pd) && (!q || (r.id + " " + r.title + " " + r.prods.join(" ") + " " + r.kbs.map((k) => k.kb).join(" ")).toLowerCase().includes(q)))
+    .sort((a, b) => (b.ex - a.ex) || ((SEVR[b.sev] || 0) - (SEVR[a.sev] || 0)) || ((b.cvss || 0) - (a.cvss || 0)));
+}
+function ptKbs(rows){
+  const m = new Map();
+  rows.forEach((r) => r.kbs.forEach((k) => { if (!m.has(k.kb)) m.set(k.kb, { kb: k.kb, url: k.url, n: 0, ex: false, crit: false, prods: new Set() }); const e = m.get(k.kb); e.n++; if (r.ex) e.ex = true; if (r.sev === "Critical") e.crit = true; k.prods.forEach((p) => e.prods.add(p)); }));
+  return Array.from(m.values()).sort((a, b) => (b.ex - a.ex) || (b.crit - a.crit) || (b.n - a.n));
+}
+function ptShort(arr, n){ const a = Array.from(arr); return a.slice(0, n).join(", ") + (a.length > n ? " +" + (a.length - n) + " more" : ""); }
+function ptRender(){
+  [["ptEx", PT.ex], ["ptCrit", PT.crit], ["ptDis", PT.dis]].forEach(([id, on]) => $(id).classList.toggle("on", on));
+  const all = PT.rows;
+  $("ptTiles").innerHTML = [["Total CVEs", all.length, "var(--low)"], ["Exploited", all.filter((r) => r.ex).length, "var(--act)"], ["Critical", all.filter((r) => r.sev === "Critical").length, "var(--high)"], ["Publicly disclosed", all.filter((r) => r.pd).length, "var(--med)"]].map(([n, v, c]) => `<div class="tier" style="--c:${c};cursor:default"><b>${v}</b><span>${n}</span></div>`).join("");
+  const rows = ptFiltered();
+  const kbs = ptKbs(rows);
+  $("ptKbs").innerHTML = kbs.length ? kbs.slice(0, 30).map((k) => `<div class="kb"><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.prods, 3))}</span><span class="hint">${plural(k.n, "CVE")}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}${k.crit ? ` <span class="tag soon">CRITICAL</span>` : ""}</span></div>`).join("") : `<div class="kb"><span class="hint" style="grid-column:1/-1">${PT.src === "nvd" ? "KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE." : PT.loaded ? "No updates for this filter." : "Open this tab to load the latest release."}</span></div>`;
+  $("ptList").innerHTML = rows.length ? rows.slice(0, 200).map((r) => `<div class="pr"><div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><div>${r.ex ? `<span class="tag late">EXPLOITED</span> ` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}</div></div><div><b>${esc(r.title)}</b><div class="hint">${esc(ptShort(r.prods, 4))}${r.kbs.length ? " &middot; " + esc(r.kbs.map((k) => k.kb).slice(0, 4).join(", ")) : ""}</div></div><div class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</div></div>`).join("") + (rows.length > 200 ? `<div class="pr hint">+${rows.length - 200} more, use search to narrow.</div>` : "") : `<div class="pr hint">No vulnerabilities for this filter.</div>`;
+}
+function ptText(){
+  const rows = ptFiltered(); const kbs = ptKbs(rows);
+  const L = ["PATCH TUESDAY " + PT.id, "Total CVEs: " + PT.rows.length + " | Exploited: " + PT.rows.filter((r) => r.ex).length + " | Critical: " + PT.rows.filter((r) => r.sev === "Critical").length + " | Publicly disclosed: " + PT.rows.filter((r) => r.pd).length, ""];
+  const ex = rows.filter((r) => r.ex);
+  L.push("EXPLOITED (patch first)"); if (!ex.length) L.push("  None"); ex.forEach((r) => L.push("  " + r.id + " " + r.title + (r.kbs.length ? " [" + r.kbs.map((k) => k.kb).slice(0, 3).join(", ") + "]" : "")));
+  L.push("", "CRITICAL"); rows.filter((r) => r.sev === "Critical" && !r.ex).slice(0, 25).forEach((r) => L.push("  " + r.id + " " + r.title));
+  if (kbs.length){ L.push("", "UPDATES TO DEPLOY"); kbs.slice(0, 20).forEach((k) => L.push("  " + k.kb + " (" + plural(k.n, "CVE") + (k.ex ? ", fixes exploited" : "") + "): " + ptShort(k.prods, 3))); }
+  L.push("", "Source: " + (PT.src === "msrc" ? "Microsoft Security Response Center" : "NIST NVD and CISA KEV") + ". https://msrc.microsoft.com/update-guide");
+  return L.join("\n");
+}
+
+/* tabs and routing */
+function showTab(p){
+  $("viewA").hidden = p; $("viewP").hidden = !p;
+  $("tabA").classList.toggle("on", !p); $("tabP").classList.toggle("on", p);
+  if (p && !PT.loaded) ptLoad();
+}
+function route(){
+  if (location.hash === "#noc"){ if (!NOC.on) nocOpen(); return; }
+  showTab(location.hash === "#patch-tuesday");
+}
+
+/* events */
+$("loadBtn").addEventListener("click", () => load(false));
+$("q").addEventListener("input", () => { shown = PAGE; render(); });
+$("sort").addEventListener("change", render);
+$("moreBtn").addEventListener("click", () => { shown += PAGE; render(); });
+$("tiers").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; const k = b.dataset.t; F.tiers.has(k) ? F.tiers.delete(k) : F.tiers.add(k); shown = PAGE; render(); });
+[["fStack", "stack"], ["fKev", "kev"], ["fFix", "fix"], ["fNew", "nw"], ["fDue", "due"], ["fInv", "inv"]].forEach(([id, k]) => $(id).addEventListener("click", () => {
+  if (k === "inv" && !ENT){ $("invBox").open = true; try { $("invBox").scrollIntoView({ behavior: "smooth", block: "center" }); } catch(x){} toast("Load an inventory export first"); return; }
+  F[k] = !F[k];
+  if ((k === "nw" || k === "due" || k === "inv") && F[k]) F.tiers.clear();
+  shown = PAGE; render();
+}));
+$("fDone").addEventListener("click", () => { const k = Object.keys(DMODES); F.done = k[(k.indexOf(F.done) + 1) % k.length]; LS.set("sw-vuln-dmode", F.done); render(); });
+$("vq").addEventListener("input", renderVendors);
+$("vendors").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.vmore) VMORE = !VMORE;
+  else if (b.dataset.vclear) VSEL.clear();
+  else if (b.dataset.vstack){ const t = watchTerms(); items.forEach((it) => (it.vset || []).forEach((v) => { if (t.some((x) => v.includes(x) || x.includes(v))) VSEL.add(v); })); }
+  else if (b.dataset.v){ const v = b.dataset.v; VSEL.has(v) ? VSEL.delete(v) : VSEL.add(v); }
+  saveV(); shown = PAGE; render();
+});
+function saveDealt(id){
+  const tk = document.getElementById("tk_" + id), nt = document.getElementById("nt_" + id);
+  const it = items.find((i) => i.id === id);
+  const prev = DONE[id] || {};
+  DONE[id] = { t: prev.t || new Date().toISOString(), tk: tk ? tk.value.trim() : "", note: nt ? nt.value.trim() : "", tier: it ? it.tier : prev.tier, prod: it ? prodName(it) : prev.prod };
+  if (prev.t) DONE[id].edited = new Date().toISOString();
+  saveDone(); EDIT = null; OPEN.delete(id);
+  toast(id + " saved as dealt with");
+  render();
+}
+$("list").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const d = b.dataset;
+  if (d.edit){ EDIT = d.edit; render(); return; }
+  if (d.cancel){ EDIT = null; render(); return; }
+  if (d.save){ saveDealt(d.save); return; }
+  if (d.undo){ delete DONE[d.undo]; OPEN.delete(d.undo); saveDone(); render(); return; }
+  if (d.expand){ OPEN.has(d.expand) ? OPEN.delete(d.expand) : OPEN.add(d.expand); render(); return; }
+  const id = d.mail || d.copy; if (!id) return;
+  const it = items.find((i) => i.id === id); if (!it) return;
+  if (d.mail) mail(subj(it), ticket(it)); else copy(subj(it) + "\n\n" + ticket(it), "Ticket text copied");
+});
+$("list").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id && e.target.id.startsWith("tk_")){ e.preventDefault(); saveDealt(e.target.id.slice(3)); } });
+$("digestBtn").addEventListener("click", () => { const d = digest(); if (d) mail(d.s, d.b); });
+$("csvBtn").addEventListener("click", () => { if (!items.length){ toast("No alerts loaded yet"); return; } copy(csv(), "CSV copied, paste into Excel"); });
+$("repBtn").addEventListener("click", () => { if (!items.length){ toast("No alerts loaded yet"); return; } report(); });
+$("repClose").addEventListener("click", () => { $("rep").hidden = true; });
+$("repCopy").addEventListener("click", () => copy(REP.b, "Report copied"));
+$("repMail").addEventListener("click", () => mail(REP.s, REP.b));
+$("repPrint").addEventListener("click", () => { document.body.classList.add("printrep"); try { window.print(); } catch(e){} setTimeout(() => document.body.classList.remove("printrep"), 500); });
+$("nocBtn").addEventListener("click", nocOpen);
+$("nExit").addEventListener("click", nocClose);
+$("nNext").addEventListener("click", () => nocStep(1));
+$("nPrev").addEventListener("click", () => nocStep(-1));
+document.addEventListener("keydown", (e) => {
+  if (NOC.on){ if (e.key === "Escape") nocClose(); else if (e.key === "ArrowRight") nocStep(1); else if (e.key === "ArrowLeft") nocStep(-1); }
+  else if (e.key === "Escape" && !$("rep").hidden) $("rep").hidden = true;
+});
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && NOC.on && location.hash !== "#noc") nocClose(); });
+$("invFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) onInvFile(f); e.target.value = ""; });
+$("invClear").addEventListener("click", () => { INV = null; try { localStorage.removeItem("sw-vuln-inv"); } catch(x){} buildIdx(); enrich(); F.inv = false; render(); paintInv(); });
+$("expDone").addEventListener("click", () => { const t = JSON.stringify({ v: 1, exported: new Date().toISOString(), done: DONE }, null, 1); copy(t, "Dealt with list copied and downloaded"); download("vuln-dealt-with-" + today() + ".json", t); });
+$("impDone").addEventListener("click", () => $("impFile").click());
+$("impFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text()); const inc = j.done || j; let n = 0;
+    Object.keys(inc).forEach((id) => { let v = inc[id]; if (typeof v === "string") v = { t: v }; if (!v || !v.t) return; const cur = DONE[id]; if (!cur || String(v.edited || v.t) > String(cur.edited || cur.t)){ DONE[id] = v; n++; } });
+    saveDone(); render(); toast(plural(n, "entry") + " imported");
+  } catch(x){ toast("Import failed: " + x.message); }
+});
+$("notify").addEventListener("change", async () => {
+  LS.set("sw-vuln-notify", $("notify").checked ? "1" : "");
+  if (!$("notify").checked) return;
+  if (!("Notification" in window)){ $("notify").checked = false; toast("Notifications are not supported in this browser"); return; }
+  let p = Notification.permission; if (p === "default") p = await Notification.requestPermission();
+  if (p !== "granted"){ $("notify").checked = false; LS.set("sw-vuln-notify", ""); toast("Notifications blocked, allow them in the browser site settings"); return; }
+  if (!$("autoRef").checked){ $("autoRef").checked = true; LS.set("sw-vuln-auto", "1"); }
+  toast("Notifications on, auto-refresh enabled");
+});
+$("autoRef").addEventListener("change", () => LS.set("sw-vuln-auto", $("autoRef").checked ? "1" : ""));
+$("tabA").addEventListener("click", () => { history.replaceState(null, "", location.pathname); showTab(false); });
+$("tabP").addEventListener("click", () => { history.replaceState(null, "", "#patch-tuesday"); showTab(true); });
+$("ptMonth").addEventListener("change", ptLoad);
+$("ptQ").addEventListener("input", ptRender);
+$("ptEx").addEventListener("click", () => { PT.ex = !PT.ex; ptRender(); });
+$("ptCrit").addEventListener("click", () => { PT.crit = !PT.crit; ptRender(); });
+$("ptDis").addEventListener("click", () => { PT.dis = !PT.dis; ptRender(); });
+$("ptCopy").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothing loaded yet"); return; } copy(ptText(), "Patch Tuesday summary copied"); });
+$("ptMail").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothing loaded yet"); return; } mail("[Patch Tuesday] " + PT.id + ": " + PT.rows.filter((r) => r.ex).length + " exploited, " + PT.rows.filter((r) => r.sev === "Critical").length + " critical", ptText()); });
+window.addEventListener("hashchange", route);
+
+/* init */
+$("watch").value = LS.get("sw-vuln-watch", DEF_WATCH);
+$("mailTo").value = LS.get("sw-vuln-mail", "");
+$("nvdKey").value = LS.get("sw-vuln-nvdkey", "");
+$("autoRef").checked = !!LS.get("sw-vuln-auto", "");
+$("notify").checked = !!LS.get("sw-vuln-notify", "") && ("Notification" in window) && Notification.permission === "granted";
+$("watch").addEventListener("change", () => { LS.set("sw-vuln-watch", $("watch").value); enrich(); render(); });
+$("mailTo").addEventListener("change", () => LS.set("sw-vuln-mail", $("mailTo").value.trim()));
+$("nvdKey").addEventListener("change", () => LS.set("sw-vuln-nvdkey", $("nvdKey").value.trim()));
+const sw = LS.get("sw-vuln-win", ""); if (sw) $("win").value = sw;
+$("win").addEventListener("change", () => { LS.set("sw-vuln-win", $("win").value); load(false); });
+const dm = LS.get("sw-vuln-dmode", ""); if (DMODES[dm]) F.done = dm;
+$("ptMonth").innerHTML = ptMonths().map((m) => `<option value="${m.id}">${MON[m.m]} ${m.y} (${m.d.toLocaleDateString("en-GB", { day: "numeric", month: "short" })})</option>`).join("");
+buildIdx();
+setSrc("KEV", "");
+render(); paintInv();
+const ct = loadCache();
+if (!ct || Date.now() - ct > CACHE_MAX) load(false);
+route();
+}
+</script>
+</body>
+</html>
