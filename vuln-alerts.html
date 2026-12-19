@@ -65,6 +65,20 @@ details.opts summary{cursor:pointer;font-weight:600}
 .ck{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
 .ck input{width:18px;height:18px;min-height:0}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+@media(max-width:600px){
+  .wrap{padding:12px}
+  h1{font-size:22px;margin:0 0 8px}
+  .sub{display:none}
+  .tabs{margin-bottom:10px}
+  .tab{padding:8px 10px;font-size:14px}
+  .bar{padding:8px;gap:6px;align-items:center}
+  .bar .f label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .bar .grow{order:-1;flex:1 1 100%}
+  .bar .f input,.bar .f select{min-height:38px;height:38px;font-size:16px}
+  .bar .f:not(.grow){flex:1 1 0}
+  .bar .btn{height:38px;padding:0 12px}
+  .lt{display:none}
+}
 </style>
 <div class="bar">
   <div class="f"><label for="win">Window</label>
@@ -73,7 +87,7 @@ details.opts summary{cursor:pointer;font-weight:600}
   <div class="f"><label for="sort">Sort</label>
     <select id="sort"><option value="risk">Highest risk</option><option value="due">Due date</option><option value="new">Newest</option><option value="epss">EPSS</option><option value="cvss">CVSS</option><option value="inv">Most devices</option></select></div>
   <button class="btn pri" id="loadBtn">Refresh</button>
-  <button class="btn" id="setBtn" aria-label="Settings" title="Settings">&#9881; Settings</button>
+  <button class="btn" id="setBtn" aria-label="Settings" title="Settings">&#9881;<span class="lt"> Settings</span></button>
 </div>
 
 <details class="opts" id="optsBox" hidden>
@@ -116,6 +130,18 @@ details.opts summary{cursor:pointer;font-weight:600}
 .vrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
 .vrow .lbl{font-size:12px;color:var(--mute);margin-right:4px}
 .vrow input{height:36px;width:150px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;font-size:16px}
+@media(max-width:600px){
+  .status{margin:8px 0 4px}
+  .prog{font-size:12px;margin:2px 0}
+  .tiers{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0}
+  .tier{padding:6px 8px;border-left-width:4px;border-radius:8px}
+  .tier b{font-size:18px}
+  .tier span{font-size:10px;line-height:1.2;display:block}
+  .chips{gap:6px;margin-bottom:8px}
+  .chip{min-height:34px;padding:0 10px}
+  .vrow{padding:8px;margin-bottom:10px}
+  .vrow input{width:110px}
+}
 </style>
 <style>
 .loadbox{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:12px 14px;margin:12px 0}

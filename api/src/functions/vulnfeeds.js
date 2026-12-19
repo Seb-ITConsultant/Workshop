@@ -132,7 +132,7 @@ function parseGeneric(html, f, baseUrl) {
     try { href = new URL(m[1], baseUrl).toString(); } catch (e) { continue; }
     if (!href.includes(host) || href.replace(/\/$/, "") === baseUrl.replace(/\/$/, "")) continue;
     const title = clean(m[2]);
-    if (title.length < 14 || title.length > 260 || NAV_RE.test(title)) continue;
+    if (title.length < 14 || title.length > 260 || NAV_RE.test(title) || /click here|sort (a|de)scending|product security policy|subscribe|newsletter/i.test(title) || /[?&](order|sort|page)=/i.test(href)) continue;
     const near = clean(html.slice(m.index, m.index + 900));
     if (!/CVE-\d{4}-\d{4,}|vulnerab|advisor|bulletin|security (update|fix|release|issue)|PSIRT|exploit|injection|overflow|bypass|privilege/i.test(title + " " + href)) continue;
     if (f.match && !f.match.test(title)) continue;
