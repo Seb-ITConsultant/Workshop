@@ -11,7 +11,10 @@ const FEEDS = [
   { id: "msrcblog", name: "Microsoft MSRC", url: "https://msrc.microsoft.com/blog/feed", vendor: "microsoft" },
   { id: "fortinet", name: "Fortinet PSIRT", url: "https://filestore.fortinet.com/fortiguard/rss/ir.xml", vendor: "fortinet" },
   { id: "cisco", name: "Cisco PSIRT", url: "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml", vendor: "cisco" },
-  { id: "paloalto", name: "Palo Alto Networks", url: "https://security.paloaltonetworks.com/rss.xml", vendor: "paloaltonetworks" }
+  { id: "paloalto", name: "Palo Alto Networks", url: "https://security.paloaltonetworks.com/rss.xml", vendor: "paloaltonetworks" },
+  { id: "watchguard", name: "WatchGuard PSIRT", url: "https://www.watchguard.com/wgrd-psirt/advisories.xml", vendor: "watchguard" },
+  { id: "ubiquiti", name: "Ubiquiti (UniFi)", url: "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208", vendor: "ui" },
+  { id: "draytek", name: "DrayTek", url: "https://www.draytek.com/about/security-advisory/", vendor: "draytek", html: /\/about\/security-advisory\/[a-z0-9][a-z0-9,\-]+\/?$/i, base: "https://www.draytek.com" }
 ];
 
 const FEED_TTL = 30 * 60000, MSRC_TTL = 6 * 3600000, MAX_AGE_DAYS = 45;
@@ -51,7 +54,25 @@ function link(block) {
   return clean(tag(block, ["link", "guid"]));
 }
 
+function parseHtml(html, feed) {
+  const seen = new Set(), out = [];
+  const re = /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m;
+  while ((m = re.exec(html)) && out.length < 25) {
+    let href = m[1];
+    if (!feed.html.test(href.split("?")[0])) continue;
+    if (href.startsWith("/")) href = feed.base + href;
+    const title = clean(m[2]);
+    if (!title || title.length < 8 || seen.has(href)) continue;
+    seen.add(href);
+    const cves = Array.from(new Set((title.match(/CVE-\d{4}-\d{4,7}/gi) || []).map((c) => c.toUpperCase())));
+    out.push({ src: feed.id, name: feed.name, gov: false, vendor: feed.vendor || "", title: title.slice(0, 300), link: href.slice(0, 500), date: "", summary: "", cves, sev: /critical/i.test(title) ? "critical" : "" });
+  }
+  return out;
+}
+
 function parseFeed(xml, feed) {
+  if (feed.html) return parseHtml(xml, feed);
   const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   const cutoff = Date.now() - MAX_AGE_DAYS * 86400000;
   return blocks.map((b) => {
@@ -84,7 +105,7 @@ async function loadFeeds() {
   const list = FEEDS.concat(extraFeeds());
   const results = await Promise.all(list.map(async (f) => {
     try {
-      const items = parseFeed(await getText(f.url), f);
+      const items = parseFeed(await getText(f.url, f.html ? "text/html,*/*" : undefined), f);
       return { feed: { id: f.id, name: f.name, ok: true, count: items.length }, items };
     } catch (e) {
       return { feed: { id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120) }, items: [] };
