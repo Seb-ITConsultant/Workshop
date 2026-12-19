@@ -3,6 +3,7 @@
 // Optional app setting VULN_FEEDS_EXTRA: extra feeds as "Name|https://url;Name 2|https://url2"
 // No storage needed: results are cached in memory (feeds 30 min, MSRC 6 hours).
 const { app } = require("@azure/functions");
+const zlib = require("zlib");
 
 const FEEDS = [
   { id: "ncsc", name: "NCSC (UK)", url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml", gov: true },
@@ -123,6 +124,7 @@ function slimCvrf(doc) {
     });
     const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
     return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null,
+      linuxOnly: prods.size > 0 && Array.from(prods).every((p) => /Azure Linux|CBL[- ]Mariner/i.test(p)),
       kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods).slice(0, 40), sup: Array.from(k.sup).slice(0, 6), sub: k.sub, rs: k.rs })), prods: Array.from(prods).slice(0, 60) };
   });
 }
@@ -140,6 +142,16 @@ app.http("vulnfeeds", {
   }
 });
 
+function gz(req, entry) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600", Vary: "Accept-Encoding" };
+  if (/gzip/.test(req.headers.get("accept-encoding") || "")) {
+    if (!entry.gz) entry.gz = zlib.gzipSync(JSON.stringify(entry.data));
+    headers["Content-Encoding"] = "gzip";
+    return { body: entry.gz, headers };
+  }
+  return { jsonBody: entry.data, headers };
+}
+
 app.http("msrc", {
   methods: ["GET"],
   authLevel: "anonymous",
@@ -147,12 +159,14 @@ app.http("msrc", {
     const id = String(req.query.get("id") || "");
     if (!/^\d{4}-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(id)) return { status: 400, jsonBody: { error: "id must look like 2026-Dec" } };
     const hit = msrcCache.get(id);
-    if (hit && Date.now() - hit.t < MSRC_TTL) return { jsonBody: hit.data, headers: { "Cache-Control": "public, max-age=3600" } };
+    if (hit && Date.now() - hit.t < MSRC_TTL) return gz(req, hit);
     try {
       const doc = JSON.parse(await getText("https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/" + id, "application/json"));
-      const data = { id, t: Date.now(), rows: slimCvrf(doc) };
-      msrcCache.set(id, { t: Date.now(), data });
-      return { jsonBody: data, headers: { "Cache-Control": "public, max-age=3600" } };
+      const all = slimCvrf(doc);
+      const data = { id, t: Date.now(), skippedLinux: all.filter((r) => r.linuxOnly).length, rows: all.filter((r) => !r.linuxOnly).map((r) => { delete r.linuxOnly; return r; }) };
+      const entry = { t: Date.now(), data };
+      msrcCache.set(id, entry);
+      return gz(req, entry);
     } catch (e) {
       return { status: 502, jsonBody: { error: "MSRC fetch failed: " + String(e.message || e) } };
     }

@@ -1274,13 +1274,13 @@ async function ptLoad(){
     try {
       const j = await getJSON("/api/msrc?id=" + mo.id);
       if (!j.rows) throw new Error("no rows");
-      PT.rows = j.rows;
+      PT.rows = j.rows; PT.skipped = j.skippedLinux || 0;
     } catch(apiErr){
       const doc = await getJSON(MSRC + mo.id, { Accept: "application/json" });
       PT.rows = parseCvrf(doc);
     }
     PT.src = "msrc";
-    $("ptProg").textContent = mo.id + " Patch Tuesday (" + mo.d.toLocaleDateString("en-GB") + "): " + PT.rows.length + " CVEs from the Microsoft Security Response Center.";
+    $("ptProg").textContent = mo.id + " Patch Tuesday (" + mo.d.toLocaleDateString("en-GB") + "): " + PT.rows.length + " CVEs from the Microsoft Security Response Center" + (PT.skipped ? " (" + PT.skipped + " Azure Linux package CVEs hidden)" : "") + ".";
   } catch(e){
     $("ptProg").textContent = "Microsoft API not reachable from the browser (" + e.message + "). Falling back to NVD, KB numbers will link to the Update Guide...";
     try {
