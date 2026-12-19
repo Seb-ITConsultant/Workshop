@@ -123,6 +123,28 @@ details.opts summary{cursor:pointer;font-weight:600}
 .vrow .lbl{font-size:12px;color:var(--mute);margin-right:4px}
 .vrow input{height:36px;width:150px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;font-size:16px}
 </style>
+<style>
+.loadbox{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:12px;padding:12px 14px;margin:12px 0}
+.lbhead{display:flex;justify-content:space-between;gap:10px;font-weight:600;font-size:14px;flex-wrap:wrap}
+.lbbar{height:8px;border-radius:99px;background:var(--chip);overflow:hidden;margin:8px 0 10px}
+.lbbar i{display:block;height:100%;width:0;background:var(--accent);border-radius:99px;transition:width .4s}
+.lbsteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:6px 14px;font-size:13px}
+.lbs{display:flex;gap:8px;align-items:center;color:var(--mute)}
+.lbs.run,.lbs.ok{color:var(--ink)}
+.lbs .ic{width:16px;height:16px;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700}
+.lbs.ok .ic{color:var(--okc)}.lbs.err .ic{color:var(--act)}
+.spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.btn .spin{display:inline-block;vertical-align:-2px;margin-right:6px;border-top-color:currentColor}
+.skel{display:grid;gap:10px}
+.skel div{height:84px;border-radius:10px;background:linear-gradient(90deg,var(--card),var(--chip),var(--card));background-size:200% 100%;animation:sh 1.2s ease-in-out infinite;border:1px solid var(--line)}
+@keyframes sh{0%{background-position:100% 0}100%{background-position:-100% 0}}
+</style>
+<div class="loadbox" id="loadbox" hidden>
+  <div class="lbhead"><span id="lbTitle">Fetching the latest alerts</span><span class="hint mono" id="lbTime"></span></div>
+  <div class="lbbar"><i id="lbBar"></i></div>
+  <div class="lbsteps" id="lbSteps"></div>
+</div>
 <div class="status" id="status"></div>
 <div class="prog" id="prog"></div>
 <div class="tiers" id="tiers"></div>
@@ -180,7 +202,7 @@ details.opts summary{cursor:pointer;font-weight:600}
 .empty{padding:30px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:12px}
 .legend{font-size:12px;color:var(--mute);margin-top:18px;line-height:1.6}
 </style>
-<div class="list" id="list"><div class="empty">Loading the latest alerts...</div></div>
+<div class="list" id="list"><div class="skel"><div></div><div></div><div></div></div></div>
 <button class="btn more" id="moreBtn" hidden>Show more</button>
 <div class="legend">
   <b>Ratings:</b> ACT NOW = on CISA KEV (exploited in the wild), or CVSS 9+ with EPSS 50%+. HIGH = CVSS 7+ or EPSS 10%+. MEDIUM = CVSS 4+ or EPSS 1%+. LOW = the rest, or not yet scored.<br>
@@ -390,18 +412,44 @@ async function getJSON(url, headers){
   return r.json();
 }
 
+/* progress */
+const LB = { steps: [], t0: 0, timer: null };
+const STEP_DEF = [["kev", "CISA exploited list"], ["feeds", "Advisory feeds"], ["nvd1", "NVD: new CVEs"], ["nvd2", "NVD: newly exploited"], ["epss", "EPSS exploit scores"]];
+function lbStart(hasData){
+  LB.steps = STEP_DEF.map(([k, n]) => ({ k, n, st: "wait", note: "" }));
+  LB.t0 = Date.now();
+  $("lbTitle").textContent = hasData ? "Refreshing, showing previous results until done" : "Fetching the latest alerts";
+  $("loadbox").hidden = false;
+  clearInterval(LB.timer); LB.timer = setInterval(lbPaint, 500);
+  lbPaint();
+}
+function lbStep(k, st, note){ const s = LB.steps.find((x) => x.k === k); if (!s) return; s.st = st; if (note !== undefined) s.note = note; lbPaint(); }
+function lbPaint(){
+  if (!LB.steps.length) return;
+  const done = LB.steps.filter((s) => s.st === "ok" || s.st === "err").length;
+  const run = LB.steps.filter((s) => s.st === "run").length;
+  $("lbBar").style.width = Math.max(4, Math.round(((done + run * 0.4) / LB.steps.length) * 100)) + "%";
+  $("lbTime").textContent = Math.round((Date.now() - LB.t0) / 1000) + "s";
+  $("lbSteps").innerHTML = LB.steps.map((s) => `<div class="lbs ${s.st}"><span class="ic">${s.st === "run" ? `<span class="spin"></span>` : s.st === "ok" ? "&#10003;" : s.st === "err" ? "!" : "&middot;"}</span><span>${esc(s.n)}${s.note ? ` <span class="hint">${esc(s.note)}</span>` : ""}</span></div>`).join("");
+}
+function lbEnd(){ clearInterval(LB.timer); LB.steps = []; $("loadbox").hidden = true; }
+
 /* sources */
 async function loadKEV(){
-  setSrc("KEV", "run", "loading");
+  setSrc("KEV", "run", "loading"); lbStep("kev", "run");
   for (const u of KEV_URLS){
-    try { const j = await getJSON(u); if (j && j.vulnerabilities){ setSrc("KEV", "ok", j.vulnerabilities.length + " in catalogue"); return j.vulnerabilities; } } catch(e){}
+    try { const j = await getJSON(u); if (j && j.vulnerabilities){ setSrc("KEV", "ok", j.vulnerabilities.length + " in catalogue"); lbStep("kev", "ok", j.vulnerabilities.length + " entries"); return j.vulnerabilities; } } catch(e){}
   }
-  setSrc("KEV", "err", "unavailable");
+  setSrc("KEV", "err", "unavailable"); lbStep("kev", "err", "unavailable");
   return [];
 }
 
 function nvdGap(){ return $("nvdKey").value.trim() ? 700 : 6500; }
-async function nvdQuery(params, label, progEl){
+async function waitCount(ms, step, msg){
+  const end = Date.now() + ms;
+  while (Date.now() < end){ if (step) lbStep(step, "run", msg + " " + Math.ceil((end - Date.now()) / 1000) + "s"); await sleep(Math.min(1000, end - Date.now())); }
+}
+async function nvdQuery(params, label, progEl, step){
   const key = $("nvdKey").value.trim();
   const hdr = key ? { apiKey: key } : {};
   const pe = progEl || $("prog");
@@ -409,20 +457,22 @@ async function nvdQuery(params, label, progEl){
   while (start < total){
     const url = NVD + "?" + params + "&noRejected&resultsPerPage=2000&startIndex=" + start;
     pe.textContent = "NVD: " + label + (total > 1 ? " (" + start + " of " + total + ")" : "") + "...";
+    if (step) lbStep(step, "run", total > 1 ? start + " of " + total : "requesting");
     let j = null;
     for (let a = 0; a < 3 && !j; a++){
-      try { j = await getJSON(url, hdr); } catch(e){ if (a === 2) throw e; pe.textContent = "NVD busy, retrying in a few seconds..."; await sleep(nvdGap() + 2000); }
+      try { j = await getJSON(url, hdr); } catch(e){ if (a === 2) throw e; pe.textContent = "NVD busy, retrying in a few seconds..."; await waitCount(nvdGap() + 2000, step, "NVD busy, retry in"); }
     }
     total = j.totalResults || 0;
     out = out.concat(j.vulnerabilities || []);
     start += j.resultsPerPage || 2000;
-    if (start < total) await sleep(nvdGap());
+    if (start < total) await waitCount(nvdGap(), step, "rate limit pause");
   }
+  if (step) lbStep(step, "ok", out.length + " CVEs");
   return out;
 }
 
 async function loadEPSS(ids){
-  setSrc("EPSS", "run", "scoring");
+  setSrc("EPSS", "run", "scoring"); lbStep("epss", "run", "0 of " + Math.ceil(ids.length / 80) + " batches");
   const map = {};
   const chunks = [];
   for (let i = 0; i < ids.length; i += 80) chunks.push(ids.slice(i, i + 80));
@@ -436,22 +486,25 @@ async function loadEPSS(ids){
       } catch(e){ fails++; }
       done++;
       $("prog").textContent = "EPSS: " + done + " batches scored...";
+      lbStep("epss", "run", done + " of " + Math.ceil(ids.length / 80) + " batches");
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
   setSrc("EPSS", fails && !Object.keys(map).length ? "err" : "ok", Object.keys(map).length + " scored" + (fails ? ", " + fails + " batch errors" : ""));
+  lbStep("epss", fails && !Object.keys(map).length ? "err" : "ok", Object.keys(map).length + " scored");
   return map;
 }
 
 async function loadFeeds(){
-  setSrc("FEEDS", "run", "loading");
+  setSrc("FEEDS", "run", "loading"); lbStep("feeds", "run");
   try {
     const j = await getJSON("/api/vulnfeeds");
     ADV = { items: j.items || [], feeds: j.feeds || [], t: j.t || Date.now() };
     buildAdv();
     const ok = ADV.feeds.filter((f) => f.ok).length;
     setSrc("FEEDS", ok ? "ok" : "err", ok + " of " + ADV.feeds.length + " feeds, " + ADV.items.length + " advisories");
-  } catch(e){ setSrc("FEEDS", "err", location.protocol === "file:" ? "needs the website" : "unavailable"); }
+    lbStep("feeds", ok ? "ok" : "err", ADV.items.length + " advisories");
+  } catch(e){ setSrc("FEEDS", "err", location.protocol === "file:" ? "needs the website" : "unavailable"); lbStep("feeds", "err", "unavailable"); }
 }
 function buildAdv(){
   ADVMAP = new Map();
@@ -724,27 +777,25 @@ function loadCache(){
 async function load(auto){
   if (loading) return;
   loading = true;
-  const btn = $("loadBtn"); btn.disabled = true; btn.textContent = "Fetching...";
+  const btn = $("loadBtn"); btn.disabled = true; btn.innerHTML = `<span class="spin"></span>Fetching`;
+  lbStart(items.length > 0);
+  if (!items.length) $("list").innerHTML = `<div class="skel"><div></div><div></div><div></div></div>`;
   const prevIds = new Set(items.map((i) => i.id));
   const days = parseInt($("win").value, 10);
   const end = new Date(), start = new Date(end.getTime() - days * DAY);
   const map = new Map();
   try {
-    const feedP = loadFeeds();
-    const kevAll = await loadKEV();
-    KEVIDX = new Map(kevAll.map((k) => [k.cveID, k]));
     setSrc("NVD", "run", "loading");
-    let nvdOk = true, nvdCount = 0;
-    try {
-      const pub = await nvdQuery("pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end), "new CVEs");
-      pub.forEach((v) => { const it = fromNvd(v); if (it.id) map.set(it.id, it); });
-      nvdCount += pub.length;
-      await sleep(nvdGap());
-      const kq = await nvdQuery("kevStartDate=" + nvdDate(start) + "&kevEndDate=" + nvdDate(end), "newly exploited");
-      kq.forEach((v) => { const it = fromNvd(v); if (!it.id) return; it.newKev = true; map.set(it.id, it); });
-      nvdCount += kq.length;
-    } catch(e){ nvdOk = false; setSrc("NVD", "err", "failed: " + e.message); }
-    if (nvdOk) setSrc("NVD", "ok", nvdCount + " records");
+    const feedP = loadFeeds();
+    const kevP = loadKEV();
+    const q1 = nvdQuery("pubStartDate=" + nvdDate(start) + "&pubEndDate=" + nvdDate(end), "new CVEs", null, "nvd1").catch((e) => { lbStep("nvd1", "err", e.message); return null; });
+    const q2 = nvdQuery("kevStartDate=" + nvdDate(start) + "&kevEndDate=" + nvdDate(end), "newly exploited", null, "nvd2").catch((e) => { lbStep("nvd2", "err", e.message); return null; });
+    const [kevAll, pub, kq] = await Promise.all([kevP, q1, q2]);
+    KEVIDX = new Map(kevAll.map((k) => [k.cveID, k]));
+    if (pub) pub.forEach((v) => { const it = fromNvd(v); if (it.id) map.set(it.id, it); });
+    if (kq) kq.forEach((v) => { const it = fromNvd(v); if (!it.id) return; it.newKev = true; map.set(it.id, it); });
+    if (pub || kq) setSrc("NVD", pub && kq ? "ok" : "err", ((pub || []).length + (kq || []).length) + " records" + (pub && kq ? "" : ", partial"));
+    else setSrc("NVD", "err", "failed, try again or add an API key");
     const cut = start.getTime() - DAY;
     kevAll.forEach((k) => {
       const added = new Date(k.dateAdded).getTime();
@@ -758,12 +809,13 @@ async function load(auto){
     await feedP;
     items = next; lastLoad = Date.now();
     enrich(); saveCache(days); saveSeen();
-    $("prog").textContent = "Updated " + new Date().toLocaleString("en-GB") + ". " + items.length + " vulnerabilities in the last " + plural(days, "day") + ".";
+    $("prog").textContent = "Updated " + new Date().toLocaleString("en-GB") + " in " + Math.round((Date.now() - LB.t0) / 1000) + "s. " + items.length + " vulnerabilities in the last " + plural(days, "day") + ".";
     if (auto) notifyNew(prevIds);
   } catch(e){
     $("prog").textContent = "Error: " + e.message + ". Check your connection, or add an NVD API key if rate limited.";
   }
   loading = false;
+  lbEnd();
   btn.disabled = false; btn.textContent = "Refresh";
   render(); paintInv();
   if (!$("viewV").hidden) avRender();
@@ -911,7 +963,7 @@ function render(){
   $("fInv").innerHTML = ENT ? `In my inventory<span class="n">${nInv}</span>` : "In my inventory";
   const openAct = items.filter((i) => i.tier === "act" && !DONE[i.id]).length;
   document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
-  if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; return; }
+  if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
   const list = filtered();
   $("count").textContent = list.length + " of " + items.length + " shown";
   $("list").innerHTML = list.length ? list.slice(0, shown).map(card).join("") : `<div class="empty">No alerts match. Tap a tier above to add or remove it from the view.</div>`;
