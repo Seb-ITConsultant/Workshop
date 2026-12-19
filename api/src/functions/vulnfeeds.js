@@ -222,6 +222,32 @@ async function loadFeeds() {
 }
 
 const SEVR = { Critical: 4, Important: 3, Moderate: 2, Low: 1 };
+function txt(h, n) {
+  const t = clean(String(h || "").replace(/<\/(p|li|div|h\d|tr)>|<br\s*\/?>/gi, " \u0007 ").replace(/<li[^>]*>/gi, " \u0007 - ").replace(/<[^>]+>/g, " ")).replace(/\s*\u0007\s*/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+  return n && t.length > n ? t.slice(0, n).replace(/\s\S*$/, "") + "..." : t;
+}
+const STEP_RX = /(additional|further|extra) (steps|action|configuration)|must (also|then|manually)|need to (also )?(manually|enable|configure|apply|install|run|set)|registry (key|value|setting)|reg(istry)? key|manually (enable|install|apply|configure|update)|enforcement (phase|mode)|set the .{0,40}(value|key|policy)|run the .{0,40}script|re-?run (setup|the)|Group Policy|after (installing|applying) (this|the) update.{0,80}(must|need|should)/i;
+function steps(v) {
+  const out = { wk: [], mit: [], fix: [], faq: [], act: false };
+  (v.Remediations || []).forEach((r) => {
+    const d = String((r.Description && r.Description.Value) || "").trim();
+    if (r.Type === 0 && d) out.wk.push(txt(d, 700));
+    else if (r.Type === 1 && d) out.mit.push(txt(d, 700));
+    else if (r.Type === 2 && d && !/^\d{6,8}$/.test(d)) out.fix.push({ t: txt(d, 160), u: r.URL || "" });
+  });
+  (v.Notes || []).forEach((n) => {
+    const ttl = String(n.Title || ""); const val = String(n.Value || "");
+    if (/customer action/i.test(ttl) && /yes|required/i.test(txt(val))) out.act = true;
+    if (/FAQ|Mitigat|Workaround/i.test(ttl) || n.Type === 4) {
+      const paras = txt(val).split(/\n+/);
+      paras.forEach((p, i) => { if (STEP_RX.test(p) && out.faq.length < 3) { const q = i > 0 && /\?$/.test(paras[i - 1]) ? paras[i - 1] + " " : ""; out.faq.push((q + p).slice(0, 600)); } });
+    }
+  });
+  const uniq = (a) => Array.from(new Set(a)).slice(0, 4);
+  out.wk = uniq(out.wk); out.mit = uniq(out.mit); out.faq = uniq(out.faq);
+  const seen = new Set(); out.fix = out.fix.filter((f) => { const k = f.t + f.u; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+  return (out.wk.length || out.mit.length || out.faq.length || out.fix.length || out.act) ? out : null;
+}
 function slimCvrf(doc) {
   const pn = {};
   ((doc.ProductTree || {}).FullProductName || []).forEach((p) => { pn[p.ProductID] = p.Value; });
@@ -248,7 +274,7 @@ function slimCvrf(doc) {
       (r.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
     });
     const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
-    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null,
+    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null, steps: steps(v),
       linuxOnly: prods.size > 0 && Array.from(prods).every((p) => /Azure Linux|CBL[- ]Mariner/i.test(p)),
       kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods).slice(0, 40), sup: Array.from(k.sup).slice(0, 6), sub: k.sub, rs: k.rs })), prods: Array.from(prods).slice(0, 60) };
   });
