@@ -38,7 +38,7 @@ async function recordHealth(results) {
   const now = Date.now();
   results.forEach((r) => {
     const h = healthMem[r.id] || {};
-    if (r.ok) { h.lastOk = now; h.err = ""; } else { h.lastErr = now; h.err = String(r.error || "").slice(0, 160); }
+    if (r.ok) { h.lastOk = now; h.err = ""; delete h.failSince; } else { h.lastErr = now; h.err = String(r.error || "").slice(0, 160); if (!h.failSince) h.failSince = now; }
     h.name = r.name; healthMem[r.id] = h;
   });
   if (!process.env.STORAGE_CONNECTION || now - healthWritten < 5 * 60000) return;

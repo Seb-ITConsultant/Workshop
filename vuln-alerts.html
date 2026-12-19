@@ -738,7 +738,7 @@ let HEALTH_HIDE = false;
 function agoL(t){ const h = (Date.now() - t) / 3600000; return h < 48 ? Math.round(h) + " hours ago" : Math.round(h / 24) + " days ago"; }
 function showHealth(h){
   const now = Date.now();
-  const bad = Object.keys(h).map((k) => Object.assign({ k }, h[k])).filter((x) => x.lastErr && (!x.lastOk || x.lastErr > x.lastOk) && now - (x.lastOk || 0) > DAY);
+  const bad = Object.keys(h).map((k) => Object.assign({ k }, h[k])).filter((x) => x.failSince && now - x.failSince > DAY);
   const el = $("health");
   if (!bad.length || HEALTH_HIDE){ el.hidden = true; return; }
   bad.sort((a, b) => (b.k.indexOf("core-") === 0) - (a.k.indexOf("core-") === 0));

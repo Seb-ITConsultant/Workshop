@@ -1,0 +1,20 @@
+name: Weekly vulnerability report
+on:
+  schedule:
+    - cron: "31 7 * * 1"   # Mondays 07:31 UTC (07:31 UK in winter, 08:31 in summer)
+  workflow_dispatch: {}     # "Run workflow" button for a test send
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the site to build and email the report
+        env:
+          REPORT_KEY: ${{ secrets.VULN_REPORT_KEY }}
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o out.json -w "%{http_code}" -X POST -H "x-report-key: $REPORT_KEY" https://www.sebit.uk/api/vulnreport)
+            cat out.json; echo
+            if [ "$code" = "200" ]; then exit 0; fi
+            echo "Attempt $i got HTTP $code, retrying in 60 seconds"; sleep 60
+          done
+          exit 1

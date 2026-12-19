@@ -364,3 +364,4 @@ app.http("apiv1", {
     }
   }
 });
+module.exports = { getAlerts, latestMonth, dLocal };
