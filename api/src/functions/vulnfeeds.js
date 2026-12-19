@@ -20,15 +20,10 @@ const FEEDS = [
 
 // Extra vendors: each tries its candidate URLs in order; a feed is parsed as RSS/Atom, a web page is scanned for advisory links
 const AUTO = [
-  { id: "sonicwall", name: "SonicWall", vendor: "sonicwall", urls: ["https://psirt.global.sonicwall.com/vuln-list/rss", "https://psirt.global.sonicwall.com/rss", "https://psirt.global.sonicwall.com/vuln-list"] },
   { id: "sophos", name: "Sophos", vendor: "sophos", urls: ["https://www.sophos.com/en-us/security-advisories/feed", "https://www.sophos.com/en-us/security-advisories"] },
   { id: "ivanti", name: "Ivanti", vendor: "ivanti", urls: ["https://www.ivanti.com/blog/topics/security-advisory/rss", "https://www.ivanti.com/blog/topics/security-advisory"] },
-  { id: "citrix", name: "Citrix", vendor: "citrix", urls: ["https://support.citrix.com/feed/products/all/securitybulletins.rss", "https://support.citrix.com/securitybulletins"] },
   { id: "checkpoint", name: "Check Point", vendor: "checkpoint", urls: ["https://advisories.checkpoint.com/rss/", "https://www.checkpoint.com/advisories/"] },
-  { id: "juniper", name: "Juniper", vendor: "juniper", urls: ["https://kb.juniper.net/InfoCenter/index?page=rss&channel=SIRT&cat=SIRT_1&detail=content", "https://supportportal.juniper.net/s/topic/0TO1Y000000F5L8WAK/security-advisories"] },
   { id: "connectwise", name: "ConnectWise", vendor: "connectwise", urls: ["https://www.connectwise.com/company/trust/security-bulletins"] },
-  { id: "nable", name: "N-able", vendor: "n-able", urls: ["https://www.n-able.com/security-and-privacy/security-advisories", "https://www.n-able.com/trust/security-advisories"] },
-  { id: "kaseya", name: "Kaseya", vendor: "kaseya", urls: ["https://www.kaseya.com/trust-center/security-advisories/", "https://helpdesk.kaseya.com/hc/en-gb/sections/360002058972-Security-Notices"] },
   { id: "veeam", name: "Veeam", vendor: "veeam", urls: ["https://www.veeam.com/services/kb-rss.xml?type=security", "https://www.veeam.com/knowledge-base.html?type=security"] },
   { id: "3cx", name: "3CX", vendor: "3cx", urls: ["https://www.3cx.com/blog/category/security/feed/", "https://www.3cx.com/blog/feed/"], match: /security|vulnerab|CVE-|patch|hotfix/i },
   { id: "mitel", name: "Mitel", vendor: "mitel", urls: ["https://www.mitel.com/support/security-advisories"] },
@@ -40,7 +35,6 @@ const AUTO = [
   { id: "netgear", name: "Netgear", vendor: "netgear", urls: ["https://www.netgear.com/about/security/"] },
   { id: "chrome", name: "Google Chrome", vendor: "google", urls: ["https://chromereleases.googleblog.com/feeds/posts/default"], match: /Stable Channel Update for Desktop|Extended Stable/i },
   { id: "firefox", name: "Mozilla Firefox", vendor: "mozilla", urls: ["https://www.mozilla.org/en-US/security/advisories/feed/", "https://www.mozilla.org/en-US/security/advisories/"] },
-  { id: "adobe", name: "Adobe", vendor: "adobe", urls: ["https://helpx.adobe.com/security/security-bulletin.html"] },
   { id: "apple", name: "Apple", vendor: "apple", urls: ["https://support.apple.com/en-us/100100"] },
   { id: "vmware", name: "VMware (Broadcom)", vendor: "vmware", urls: ["https://support.broadcom.com/web/ecx/security-advisory?segment=VC"] }
 ];
@@ -77,7 +71,7 @@ function tag(block, names) {
   return "";
 }
 function link(block) {
-  const atom = /<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(block) || /<link\b[^>]*href=["']([^"']+)["']/i.exec(block);
+  const atom = /<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(block) || /<link\b[^>]*href=["']([^"']+)["'][^>]*rel=["']alternate["']/i.exec(block) || /<link\b(?![^>]*rel=["'](?:replies|self|edit)["'])[^>]*href=["']([^"']+)["']/i.exec(block);
   if (atom) return atom[1];
   return clean(tag(block, ["link", "guid"]));
 }
@@ -263,9 +257,12 @@ function slimCvrf(doc) {
 app.http("vulnfeeds", {
   methods: ["GET"],
   authLevel: "anonymous",
-  handler: async () => {
+  handler: async (req) => {
     try {
       const data = await loadFeeds();
+      const src = String((req && req.query && req.query.get("src")) || "").toLowerCase();
+      const cve = String((req && req.query && req.query.get("cve")) || "").toUpperCase();
+      if (src || cve) return { jsonBody: Object.assign({}, data, { items: data.items.filter((i) => (!src || i.src === src) && (!cve || (i.cves || []).includes(cve))) }), headers: { "Cache-Control": "public, max-age=600" } };
       return { jsonBody: data, headers: { "Cache-Control": "public, max-age=600" } };
     } catch (e) {
       return { status: 502, jsonBody: { error: String(e.message || e) } };
