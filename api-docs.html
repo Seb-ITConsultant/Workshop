@@ -189,6 +189,7 @@ console.log(alert.ticket.subject, alert.ticket.body);</code></pre>
 <div class="scroll"><table>
 <tr><th>Field</th><th>Meaning</th></tr>
 <tr><td><code>cve</code></td><td>CVE ID.</td></tr>
+<tr><td><code>known_name</code></td><td>The name the media uses, for example <code>CitrixBleed 2</code> or <code>Log4Shell</code>, or null. Also in Patch Tuesday vulnerabilities.</td></tr>
 <tr><td><code>rating</code>, <code>priority</code></td><td>act_now, high, medium or low, and a suggested P1 to P4.</td></tr>
 <tr><td><code>vendor</code>, <code>product</code>, <code>products[]</code></td><td>Main vendor and product, plus every affected product with its <code>affected_versions</code> (for example "before 7.4.5 (fixed in 7.4.5)").</td></tr>
 <tr><td><code>cvss</code></td><td><code>score</code>, <code>severity</code>, <code>vector</code>, <code>version</code>, or null if not yet scored.</td></tr>

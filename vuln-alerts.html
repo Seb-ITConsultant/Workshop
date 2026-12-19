@@ -314,6 +314,8 @@ details.legend summary{cursor:pointer;font-weight:600}
 .cvl{padding:2px 12px 8px 46px;font-size:13px}
 .cvl div{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;padding:4px 0;border-top:1px dashed var(--line)}
 .cvl div:first-child{border-top:0}
+.nick{display:inline-block;font-weight:700;font-size:13px;padding:2px 9px;border-radius:999px;background:var(--accent);color:#fff;letter-spacing:.01em}
+[data-theme=dark] .nick{color:#04201b}
 .tag.stp{color:#7c3aed;border-color:#7c3aed}
 [data-theme=dark] .tag.stp{color:#c4b5fd;border-color:#a78bfa}
 .stps{flex-basis:100%;margin:2px 0 6px;border-left:3px solid #7c3aed;padding:2px 10px;background:color-mix(in srgb, #7c3aed 6%, transparent);border-radius:0 8px 8px 0}
@@ -441,6 +443,9 @@ let lastLoad = 0;
 let KEVIDX = new Map();
 let ADV = { items: [], feeds: [], t: 0 };
 let ADVMAP = new Map();
+let NICK = {};
+function nick(id){ return NICK[id] || ""; }
+function nickTag(id){ const n = nick(id); return n ? `<span class="nick" title="Name used in the media">${esc(n)}</span>` : ""; }
 const AV = { cve: false, gov: false, hit: false, src: new Set() };
 const F = { tiers: new Set(["act"]), stack: false, kev: false, fix: false, nw: false, due: false, inv: false, done: "collapse" };
 const DMODES = { collapse: "Dealt with: collapsed", hide: "Dealt with: hidden", show: "Dealt with: shown" };
@@ -644,6 +649,8 @@ async function loadFeeds(){
   try {
     const j = await getJSON("/api/vulnfeeds");
     ADV = { items: j.items || [], feeds: j.feeds || [], t: j.t || Date.now() };
+    NICK = j.names || {};
+    if (PT.loaded) try { ptRender(); } catch(x){}
     buildAdv();
     const ok = ADV.feeds.filter((f) => f.ok).length;
     setSrc("FEEDS", ok ? "ok" : "err", ok + " of " + ADV.feeds.length + " feeds, " + ADV.items.length + " advisories");
@@ -1015,7 +1022,7 @@ function filtered(skipV){
     if (F.fix && !isFixable(it)) return false;
     if (q){
       const dn = DONE[it.id] || {};
-      const hay = (it.id + " " + (it.vset || []).join(" ") + " " + it.product + " " + it.desc + " " + (it.cwe || "") + " " + (dn.tk || "") + " " + (dn.note || "")).toLowerCase();
+      const hay = (it.id + " " + nick(it.id) + " " + (it.vset || []).join(" ") + " " + it.product + " " + it.desc + " " + (it.cwe || "") + " " + (dn.tk || "") + " " + (dn.note || "")).toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1089,7 +1096,7 @@ function card(it){
   const dn = DONE[it.id];
   const id = esc(it.id);
   if (dn && F.done === "collapse" && !OPEN.has(it.id) && EDIT !== it.id){
-    return `<article class="card done" style="--c:${t.c}"><div class="top"><span class="badge">${t.n}</span><span class="cve mono">${id}</span><span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}</span><span class="hint">${esc(prodName(it))}</span>
+    return `<article class="card done" style="--c:${t.c}"><div class="top"><span class="badge">${t.n}</span><span class="cve mono">${id}</span>${nickTag(it.id)}<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}</span><span class="hint">${esc(prodName(it))}</span>
       <span class="nums"><button class="btn" data-expand="${id}">Expand</button><button class="btn" data-undo="${id}">Undo</button></span></div>${dn.note ? `<div class="dnote">${esc(dn.note)}</div>` : ""}</article>`;
   }
   const tags = [dueTag(it)];
@@ -1107,7 +1114,7 @@ function card(it){
   const other = (it.refs || []).filter((r) => !it.fixes.includes(r)).slice(0, 6).map((r) => `<li><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></li>`).join("");
   const inv = it.inv ? `<div><h4>Your inventory</h4>${it.inv.c.length ? `<div><b>Affected (${it.inv.c.length}):</b> ${esc(it.inv.c.slice(0, 40).join(", "))}${it.inv.c.length > 40 ? " +" + (it.inv.c.length - 40) + " more" : ""}</div>` : ""}${it.inv.p.length ? `<div><b>Possibly affected (${it.inv.p.length}):</b> ${esc(it.inv.p.slice(0, 40).join(", "))}${it.inv.p.length > 40 ? " +" + (it.inv.p.length - 40) + " more" : ""}</div>` : ""}${it.inv.ok ? `<div class="hint">${plural(it.inv.ok, "device")} already on a fixed version.</div>` : ""}</div>` : "";
   return `<article class="card" style="--c:${t.c}">
-    <div class="top"><span class="badge">${t.n}</span><a class="cve mono" href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener">${id}</a>${tags.join("")}
+    <div class="top"><span class="badge">${t.n}</span><a class="cve mono" href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener">${id}</a>${nickTag(it.id)}${tags.join("")}
     <span class="nums"><span>CVSS <b>${it.cvss && it.cvss.s != null ? esc(it.cvss.s) : "n/a"}</b></span><span>EPSS <b>${pct(it.epss && it.epss.e)}</b></span><span>${esc(dLocal(it.pub))}</span></span></div>
     <div class="prod">${esc(prod)}</div>
     <p class="desc">${esc(it.desc)}</p>
@@ -1161,7 +1168,7 @@ function ticket(it){
   const L = [];
   const prods = it.prods || [];
   const prod = prods.length ? prods.map((p) => title(p.vendor) + " " + title(p.product)).slice(0, 6).join(", ") : prodName(it);
-  L.push("VULNERABILITY ALERT: " + it.id);
+  L.push("VULNERABILITY ALERT: " + it.id + (nick(it.id) ? " (" + nick(it.id) + ")" : ""));
   L.push("Rating: " + t.n + " (suggested priority " + t.p + ")" + (it.stack ? ", matches our stack watchlist" : ""));
   L.push("Product: " + prod);
   if (it.due) L.push("SLA: " + (it.due.late ? "OVERDUE by " + plural(-it.due.days, "day") : "due " + dLocal(it.kev.due) + " (" + plural(it.due.days, "day") + " left)"));
@@ -1199,7 +1206,7 @@ function ticket(it){
   L.push("", "Generated by Vulnerability Alerts, " + new Date().toLocaleString("en-GB") + ". Sources: CISA KEV, NIST NVD, FIRST EPSS.");
   return L.join("\n");
 }
-function subj(it){ return "[" + tierOf(it.tier).n + "] " + it.id + " " + prodName(it) + (it.kev ? " (actively exploited)" : ""); }
+function subj(it){ return "[" + tierOf(it.tier).n + "] " + it.id + (nick(it.id) ? " " + nick(it.id) : "") + " " + prodName(it) + (it.kev ? " (actively exploited)" : ""); }
 
 function mail(subject, body){
   const to = $("mailTo").value.trim();
@@ -1396,7 +1403,7 @@ async function ptLoad(){
 function ptFiltered(){
   const q = $("ptQ").value.trim().toLowerCase();
   const anyF = PT.ex || PT.crit || PT.dis || PT.stp;
-  return PT.rows.filter((r) => (!anyF || (PT.ex && r.ex) || (PT.crit && r.sev === "Critical") || (PT.dis && r.pd) || (PT.stp && r.steps)) && (r.ex || !PT.min || (r.cvss || 0) >= PT.min) && (!q || (r.id + " " + r.title + " " + r.prods.join(" ") + " " + r.kbs.map((k) => k.kb).join(" ")).toLowerCase().includes(q)))
+  return PT.rows.filter((r) => (!anyF || (PT.ex && r.ex) || (PT.crit && r.sev === "Critical") || (PT.dis && r.pd) || (PT.stp && r.steps)) && (r.ex || !PT.min || (r.cvss || 0) >= PT.min) && (!q || (r.id + " " + nick(r.id) + " " + r.title + " " + r.prods.join(" ") + " " + r.kbs.map((k) => k.kb).join(" ")).toLowerCase().includes(q)))
     .sort((a, b) => (b.ex - a.ex) || ((SEVR[b.sev] || 0) - (SEVR[a.sev] || 0)) || ((b.cvss || 0) - (a.cvss || 0)));
 }
 const FAM = [[/\.NET Framework/i, ".NET Framework"], [/ASP\.NET Core|\.NET \d|\.NET$|\bNuGet\b|PowerShell \d/i, ".NET and PowerShell"], [/Exchange Server/i, "Exchange Server"], [/SharePoint/i, "SharePoint"], [/SQL Server/i, "SQL Server"], [/Office|Microsoft 365 Apps|\bWord\b|\bExcel\b|Outlook|PowerPoint|Visio|\bProject\b|\bAccess\b|OneNote|Publisher/i, "Office and Microsoft 365 Apps"], [/Visual Studio|\bGit\b|Python|VS Code/i, "Developer tools"], [/\bEdge\b/i, "Edge"], [/Azure|Defender|Intune|Entra/i, "Azure and cloud agents"], [/Dynamics|Business Central/i, "Dynamics"], [/Teams|Skype|Lync/i, "Teams and Skype"], [/Windows Server/i, "Windows Server"], [/Windows (10|11)|Windows App|Remote Desktop client/i, "Windows client"]];
@@ -1443,7 +1450,7 @@ function ptRender(){
   const fl = [PT.ex && "exploited", PT.crit && "critical", PT.dis && "publicly disclosed", PT.stp && "need extra steps"].filter(Boolean);
   $("ptMin").value = PT.min; $("ptMinOut").textContent = PT.min ? PT.min.toFixed(1) + "+" : "Any";
   $("ptFiltHint").textContent = "Showing " + rows.length + " of " + PT.rows.length + " CVEs" + (fl.length ? " that are " + fl.join(" or ") : "") + (PT.min ? ", CVSS " + PT.min.toFixed(1) + " or higher" : "") + ".";
-  const cvLine = (r) => `<div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><span>${esc(r.title)}</span><span class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</span>${r.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}${r.steps ? `<span class="tag stp">EXTRA STEPS</span>` : ""}${stepsHtml(r)}</div>`;
+  const cvLine = (r) => `<div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a>${nickTag(r.id)}<span>${esc(r.title)}</span><span class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</span>${r.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}${r.steps ? `<span class="tag stp">EXTRA STEPS</span>` : ""}${stepsHtml(r)}</div>`;
   const kbRow = (k) => `<details class="kbd"><summary><div class="kb"${k.supBy ? ` style="opacity:.6"` : ""}><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.short, 4))}${k.supBy ? `<div class="hint"><b>Superseded by ${esc(k.supBy)}</b> this month, deploy that instead</div>` : ""}${k.sup.size ? `<div class="hint">Replaces ${esc(Array.from(k.sup).slice(0, 3).join(", "))}</div>` : ""}</span><span class="hint">${plural(k.cves.length, "CVE")}${k.sub ? " &middot; " + esc(k.sub) : ""}${k.rs === "Yes" ? " &middot; restart" : ""}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}${k.cves.some((r) => r.steps) ? ` <span class="tag stp">EXTRA STEPS</span>` : ""}</span></div></summary><div class="cvl">${k.cves.map(cvLine).join("")}</div></details>`;
   kbs.forEach((k) => { k.cves = rows.filter((r) => r.kbs.some((x) => x.kb === k.kb)); });
   const G = new Map(); const gget = (f) => { if (!G.has(f)) G.set(f, { f, kbs: [], loose: [], ids: new Set() }); return G.get(f); };

@@ -15,6 +15,9 @@ const FEEDS = [
   { id: "watchguard", name: "WatchGuard PSIRT", url: "https://psirt.watchguard.com/feeds/rss.xml", vendor: "watchguard" },
   { id: "ubiquiti", name: "Ubiquiti (UniFi)", url: "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208", vendor: "ui" },
   { id: "teamviewer", name: "TeamViewer", url: "https://www.teamviewer.com/en/resources/trust-center/security-bulletins/", vendor: "teamviewer", custom: "teamviewer" },
+  { id: "bleeping", name: "BleepingComputer (news)", url: "https://www.bleepingcomputer.com/feed/", news: true },
+  { id: "thn", name: "The Hacker News (news)", url: "https://feeds.feedburner.com/TheHackersNews", news: true },
+  { id: "securityweek", name: "SecurityWeek (news)", url: "https://www.securityweek.com/feed/", news: true },
   { id: "draytek", name: "DrayTek", url: "https://www.draytek.com/about/security-advisory/", vendor: "draytek", html: /\/about\/security-advisory\/[a-z0-9][a-z0-9,\-]+\/?$/i, base: "https://www.draytek.com" }
 ];
 
@@ -38,6 +41,40 @@ const AUTO = [
   { id: "apple", name: "Apple", vendor: "apple", urls: ["https://support.apple.com/en-us/100100"] },
   { id: "vmware", name: "VMware (Broadcom)", vendor: "vmware", urls: ["https://support.broadcom.com/web/ecx/security-advisory?segment=VC"] }
 ];
+
+// Well-known names the media uses; newer names are picked up automatically from vendor and news headlines
+const KNOWN_NAMES = {
+  "CVE-2021-44228": "Log4Shell", "CVE-2021-45046": "Log4Shell", "CVE-2022-22965": "Spring4Shell", "CVE-2022-42889": "Text4Shell",
+  "CVE-2021-26855": "ProxyLogon", "CVE-2021-27065": "ProxyLogon", "CVE-2021-34473": "ProxyShell", "CVE-2021-34523": "ProxyShell", "CVE-2021-31207": "ProxyShell",
+  "CVE-2022-41040": "ProxyNotShell", "CVE-2022-41082": "ProxyNotShell", "CVE-2021-34527": "PrintNightmare", "CVE-2021-1675": "PrintNightmare",
+  "CVE-2020-1472": "Zerologon", "CVE-2019-0708": "BlueKeep", "CVE-2017-0144": "EternalBlue", "CVE-2022-30190": "Follina",
+  "CVE-2023-4966": "CitrixBleed", "CVE-2025-5777": "CitrixBleed 2", "CVE-2014-0160": "Heartbleed", "CVE-2014-6271": "Shellshock",
+  "CVE-2024-6387": "regreSSHion", "CVE-2025-53770": "ToolShell", "CVE-2025-53771": "ToolShell", "CVE-2023-4911": "Looney Tunables",
+  "CVE-2023-44487": "HTTP/2 Rapid Reset", "CVE-2021-36942": "PetitPotam", "CVE-2020-0796": "SMBGhost", "CVE-2022-0847": "Dirty Pipe",
+  "CVE-2016-5195": "Dirty COW", "CVE-2023-48795": "Terrapin", "CVE-2020-1350": "SIGRed", "CVE-2022-26923": "Certifried",
+  "CVE-2024-21413": "MonikerLink", "CVE-2024-47575": "FortiJump", "CVE-2025-55182": "React2Shell", "CVE-2025-14847": "MongoBleed",
+  "CVE-2019-19781": "Shitrix", "CVE-2018-13379": "FortiOS path traversal", "CVE-2024-3400": "GlobalProtect zero-day"
+};
+const NICK_SUFFIX = /\b([A-Z][a-z0-9]*[A-Z]?[a-z0-9]*(?:Bleed|Shell|Nightmare|Logon|Hammer|Jack|Doom|Ghost|Blue|Leak|Storm|Spoof|Smash|Rider|Jump|Hole|Pwn|Breach|Gate|Bomb|Crash|Squad|Bait|Lock|Down|Loop)(?: \d)?)\b/;
+const NICK_QUOTE = /(?:dubbed|named|codenamed|code-named|called|known as|tracked as)\s+["'\u2018\u201c]?([A-Za-z][A-Za-z0-9.+\-]{2,22}(?: [A-Z0-9][A-Za-z0-9.\-]{0,12}){0,2})["'\u2019\u201d]?|["'\u2018\u201c]([A-Z][A-Za-z0-9.+\-]{2,22}(?: [A-Z0-9][A-Za-z0-9.\-]{0,12}){0,2})["'\u2019\u201d]\s*(?:\(CVE|flaw|vulnerabilit|bug|exploit|attack|zero-day|RCE)/;
+const NICK_STOP = /^(Critical|High|Medium|Low|Important|Security|Update|Patch|Remote|Microsoft|Windows|Google|Apple|Cisco|Fortinet|Ivanti|Citrix|The|This|New|Zero-Day|Zero Day|CVE|Exploited|Actively|Hackers?|Attackers?|Users?|Customers?|Firewall|Server|Client|Root|Admin|Severe|Major|Unknown|Several|Multiple|Two|Three|Linux|Android|Chrome|Exchange|SharePoint|Teams|Outlook|PowerShell|FortiGate|Webshell|WebShell|ReverseShell|Shell|Hole|Lock|Down|Gate|Blue|Ghost)$/i;
+function nickOf(text) {
+  const t = String(text || "");
+  const q = NICK_QUOTE.exec(t);
+  const n = q ? (q[1] || q[2]) : (NICK_SUFFIX.exec(t) || [])[1];
+  if (!n || NICK_STOP.test(n) || /^CVE-/i.test(n) || n.length < 4) return "";
+  return n.replace(/[.,;:]+$/, "");
+}
+function buildNames(items) {
+  const names = Object.assign({}, KNOWN_NAMES), seen = new Set(Object.keys(KNOWN_NAMES));
+  items.forEach((i) => {
+    const n = nickOf(i.title) || nickOf(i.summary);
+    if (n) i.nick = n;
+    if (!n || !i.cves.length || i.cves.length > 3) return;
+    i.cves.forEach((c) => { if (!seen.has(c)) { names[c] = n; seen.add(c); } });
+  });
+  return names;
+}
 
 const FEED_TTL = 30 * 60000, MSRC_TTL = 6 * 3600000, MAX_AGE_DAYS = 45;
 let feedCache = null;
@@ -215,8 +252,11 @@ async function loadFeeds() {
     catch (e) { return { feed: { id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120) }, items: [] }; }
   }));
   results.push(...auto);
+  const newsIds = new Set(list.filter((f) => f.news).map((f) => f.id));
+  results.forEach((r) => { if (newsIds.has(r.feed.id)) { r.items = r.items.filter((i) => i.cves.length || nickOf(i.title)); r.feed.count = r.items.length; r.feed.news = true; } });
   const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 1200);
-  const fresh = { t: Date.now(), feeds: results.map((r) => r.feed), items };
+  const names = buildNames(items);
+  const fresh = { t: Date.now(), feeds: results.map((r) => r.feed), items, names };
   if (results.some((r) => r.feed.ok)) feedCache = fresh;
   return fresh;
 }
