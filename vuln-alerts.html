@@ -204,6 +204,7 @@ details.legend summary{cursor:pointer;font-weight:600}
   <button class="chip" id="fDue">Due soon</button>
   <span class="split"><button class="chip" id="fStack">My stack</button><button class="chip ed" id="stackEdit" aria-label="Choose my stack" title="Choose my stack">&#9998;</button></span>
   <button class="chip" id="fInv">In inventory</button>
+  <button class="chip" id="fLinux" title="Linux kernel and Linux distribution alerts are hidden unless this is on">Linux</button>
   <button class="chip ghost" id="moreBtnF">More filters</button>
   <span id="moreF" hidden>
     <button class="chip" id="fKev">Exploited (KEV)</button>
@@ -449,7 +450,15 @@ function nick(id){ return NICK[id] || ""; }
 function nickTag(id){ const n = nick(id); return n ? `<span class="nick" title="Name used in the media">${esc(n)}</span>` : ""; }
 const AV = { cve: false, gov: false, hit: false, src: new Set() };
 const LVL = ["low", "med", "high", "act"];
-const F = { tiers: (() => { const v = parseInt(LS.get("sw-vuln-minlvl", "3"), 10); return new Set(LVL.slice(isNaN(v) ? 3 : Math.max(0, Math.min(3, v)))); })(), stack: false, kev: false, fix: false, nw: false, due: false, inv: false, done: "collapse" };
+const LINUX_V = /^(linux|canonical|ubuntu|debian|redhat|red_hat|suse|opensuse|fedoraproject|fedora|centos|rockylinux|almalinux|gentoo|archlinux|oracle_linux|kernel)$/;
+function vis(i){ return F.linux || !i.linux; }
+function isLinux(it){
+  if (/^In the Linux kernel/i.test(it.desc || "")) return true;
+  const ps = (it.prods || []).map((p) => [String(p.vendor || "").toLowerCase(), String(p.product || "").toLowerCase()]);
+  if (ps.length) return ps.every(([v, p]) => LINUX_V.test(v) || /linux_kernel|^linux$|enterprise_linux|ubuntu_linux|debian_linux/.test(p));
+  return /^linux$/i.test(it.vendor || "") || /linux_kernel/i.test(it.product || "");
+}
+const F = { linux: LS.get("sw-vuln-linux", "0") === "1", tiers: (() => { const v = parseInt(LS.get("sw-vuln-minlvl", "3"), 10); return new Set(LVL.slice(isNaN(v) ? 3 : Math.max(0, Math.min(3, v)))); })(), stack: false, kev: false, fix: false, nw: false, due: false, inv: false, done: "collapse" };
 const DMODES = { collapse: "Dealt with: collapsed", hide: "Dealt with: hidden", show: "Dealt with: shown" };
 const src = {};
 const OPEN = new Set();
@@ -882,7 +891,7 @@ async function onInvFile(file){
 
 function paintInv(){
   if (!INV){ $("invSum").textContent = "(none loaded)"; $("invStat").textContent = "No inventory loaded."; return; }
-  const hits = items.filter((i) => i.inv && i.inv.c.length).length;
+  const hits = items.filter((i) => vis(i) && i.inv && i.inv.c.length).length;
   $("invSum").textContent = "(" + plural(INV.devices, "device") + (items.length ? ", " + plural(hits, "alert") + " confirmed" : "") + ")";
   $("invStat").textContent = INV.file + ": " + plural(INV.devices, "device") + ", " + INV.e.length + " unique products/versions. Columns used: " + INV.cols.join(", ") + ". Loaded " + new Date(INV.t).toLocaleString("en-GB") + ".";
 }
@@ -912,6 +921,7 @@ function enrich(){
   items.forEach((it) => {
     const names = (it.prods || []).map((p) => p.vendor + " " + p.product).concat([it.vendor, it.product, it.kvendor || "", it.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
     const d = (it.desc || "").toLowerCase();
+    it.linux = isLinux(it);
     it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*")));
     const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean).concat((it.vset || []).map(aln)).concat((it.prods || []).map((p) => aln(p.vendor))));
     const nameAln = aln(names);
@@ -1013,6 +1023,7 @@ function isFixable(it){ return it.fixes.length || (it.kev && it.kev.action) || (
 function filtered(skipV){
   const q = $("q").value.trim().toLowerCase();
   let out = items.filter((it) => {
+    if (!F.linux && it.linux) return false;
     if (F.tiers.size && !F.tiers.has(it.tier)) return false;
     if (F.done === "hide" && DONE[it.id]) return false;
     if (!skipV && VSEL.size && !(it.vset || []).some((v) => VSEL.has(v))) return false;
@@ -1053,7 +1064,7 @@ function renderTiers(){
   $("lvlOut").textContent = v < 0 ? "Custom" : v === 0 ? "All levels" : ti.n + (v < 3 ? " and above" : " only");
   $("lvlOut").style.color = ti ? ti.c : "";
   $("tiers").innerHTML = TIERS.map((t) => {
-    const all = items.filter((i) => i.tier === t.k);
+    const all = items.filter((i) => i.tier === t.k && (F.linux || !i.linux));
     const n = all.filter((i) => !DONE[i.id]).length, d = all.length - n;
     return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}"><b>${n}</b><span>${t.n} open${d ? " &middot; " + d + " done" : ""}</span></button>`;
   }).join("");
@@ -1148,19 +1159,20 @@ function card(it){
 function render(){
   renderTiers();
   renderVendors();
-  [["fStack", F.stack], ["fKev", F.kev], ["fFix", F.fix], ["fNew", F.nw], ["fDue", F.due], ["fInv", F.inv]].forEach(([id, on]) => $(id).classList.toggle("on", on));
+  [["fStack", F.stack], ["fKev", F.kev], ["fFix", F.fix], ["fNew", F.nw], ["fDue", F.due], ["fInv", F.inv], ["fLinux", F.linux]].forEach(([id, on]) => $(id).classList.toggle("on", on));
+  { const nl = items.filter((i) => i.linux).length; $("fLinux").innerHTML = `Linux${F.linux ? "" : " hidden"}<span class="n">${nl}</span>`; $("fLinux").hidden = !nl && !F.linux; }
   $("fDone").textContent = DMODES[F.done];
-  const nNew = items.filter((i) => i.isNew).length;
-  const nDue = items.filter((i) => i.due && (i.due.late || i.due.soon) && !DONE[i.id]).length;
-  const nInv = items.filter((i) => i.inv && (i.inv.c.length || i.inv.p.length)).length;
+  const nNew = items.filter((i) => vis(i) && i.isNew).length;
+  const nDue = items.filter((i) => vis(i) && i.due && (i.due.late || i.due.soon) && !DONE[i.id]).length;
+  const nInv = items.filter((i) => vis(i) && i.inv && (i.inv.c.length || i.inv.p.length)).length;
   $("fNew").innerHTML = `New<span class="n">${nNew}</span>`;
   $("fDue").innerHTML = `Due soon<span class="n">${nDue}</span>`;
   $("fInv").innerHTML = `In inventory<span class="n">${nInv}</span>`;
   $("fInv").hidden = !ENT;
-  $("fStack").innerHTML = STK.size ? `My stack<span class="n">${items.filter((i) => i.stack && !DONE[i.id]).length}</span>` : "My stack";
+  $("fStack").innerHTML = STK.size ? `My stack<span class="n">${items.filter((i) => vis(i) && i.stack && !DONE[i.id]).length}</span>` : "My stack";
   const hiddenOn = [F.kev, F.fix, F.done !== "collapse", !GROUP].filter(Boolean).length;
   $("moreBtnF").textContent = $("moreF").hidden ? "More filters" + (hiddenOn ? " (" + hiddenOn + ")" : "") : "Fewer filters";
-  const openAct = items.filter((i) => i.tier === "act" && !DONE[i.id]).length;
+  const openAct = items.filter((i) => vis(i) && i.tier === "act" && !DONE[i.id]).length;
   document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
   if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
   const list = filtered();
@@ -1266,7 +1278,7 @@ function notifyNew(prevIds){
   if (!$("notify").checked || !("Notification" in window) || Notification.permission !== "granted") return;
   const terms = watchTerms();
   const sent = new Set(J("sw-vuln-notified", []));
-  const fresh = items.filter((i) => i.tier === "act" && !prevIds.has(i.id) && !DONE[i.id] && !sent.has(i.id) && (!terms.length || i.stack || (i.inv && i.inv.c.length)));
+  const fresh = items.filter((i) => vis(i) && i.tier === "act" && !prevIds.has(i.id) && !DONE[i.id] && !sent.has(i.id) && (!terms.length || i.stack || (i.inv && i.inv.c.length)));
   fresh.slice(0, 5).forEach((i) => { try { const n = new Notification("ACT NOW: " + i.id, { body: prodName(i) + ": " + String(i.desc || "").slice(0, 140), tag: i.id }); n.onclick = () => { window.focus(); $("q").value = i.id; F.tiers.clear(); render(); }; } catch(e){} });
   fresh.forEach((i) => sent.add(i.id));
   JS("sw-vuln-notified", Array.from(sent).slice(-500));
@@ -1283,7 +1295,7 @@ function nocPaint(keep){
   const list = nocList();
   if (!keep) NOC.i = NOC.i;
   if (NOC.i >= list.length) NOC.i = 0;
-  const c = (k) => items.filter((i) => i.tier === k && !DONE[i.id]).length;
+  const c = (k) => items.filter((i) => vis(i) && i.tier === k && !DONE[i.id]).length;
   $("nCounts").innerHTML = TIERS.map((t) => `<span style="--c:${t.c}">${c(t.k)} ${t.n}</span>`).join("");
   $("nInfo").textContent = (list.length ? (NOC.i + 1) + " of " + list.length + " open priority alerts" : "") + (lastLoad ? "  |  Updated " + new Date(lastLoad).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "") + (VSEL.size ? "  |  Vendors: " + Array.from(VSEL).map(title).join(", ") : "");
   const card = $("nCard");
@@ -1314,12 +1326,12 @@ function nocClose(){
 let REP = { s: "", b: "" };
 function report(){
   const since = Date.now() - 7 * DAY;
-  const wk = items.filter((i) => new Date(i.pub).getTime() >= since || (i.kev && new Date(i.kev.added).getTime() >= since));
+  const wk = items.filter((i) => vis(i) && new Date(i.pub).getTime() >= since || (i.kev && new Date(i.kev.added).getTime() >= since));
   const cnt = (arr, k) => arr.filter((i) => i.tier === k).length;
-  const openP = items.filter((i) => (i.tier === "act" || i.tier === "high") && !DONE[i.id]);
-  const late = items.filter((i) => i.due && (i.due.late || i.due.soon) && !DONE[i.id]);
+  const openP = items.filter((i) => vis(i) && (i.tier === "act" || i.tier === "high") && !DONE[i.id]);
+  const late = items.filter((i) => vis(i) && i.due && (i.due.late || i.due.soon) && !DONE[i.id]);
   const doneWk = Object.keys(DONE).map((id) => Object.assign({ id }, DONE[id])).filter((d) => new Date(d.t).getTime() >= since).sort((a, b) => String(b.t).localeCompare(String(a.t)));
-  const invHit = items.filter((i) => i.inv && i.inv.c.length && !DONE[i.id]);
+  const invHit = items.filter((i) => vis(i) && i.inv && i.inv.c.length && !DONE[i.id]);
   const byId = new Map(items.map((i) => [i.id, i]));
   const range = new Date(since).toLocaleDateString("en-GB") + " to " + new Date().toLocaleDateString("en-GB");
   const row = (i) => `<tr><td class="mono">${esc(i.id)}</td><td>${esc(tierOf(i.tier).n)}</td><td>${esc(prodName(i))}</td><td>${i.cvss && i.cvss.s != null ? esc(i.cvss.s) : "n/a"} / ${pct(i.epss && i.epss.e)}</td><td>${i.due ? (i.due.late ? "Overdue " + (-i.due.days) + "d" : "Due " + esc(dLocal(i.kev.due))) : ""}${i.inv && i.inv.c.length ? (i.due ? ", " : "") + plural(i.inv.c.length, "device") : ""}</td></tr>`;
@@ -1516,6 +1528,7 @@ $("sort").addEventListener("change", render);
 $("moreBtn").addEventListener("click", () => { shown += PAGE; render(); });
 $("lvlMin").addEventListener("input", () => { const v = parseInt($("lvlMin").value, 10) || 0; F.tiers = new Set(v ? LVL.slice(v) : []); LS.set("sw-vuln-minlvl", String(v)); shown = PAGE; render(); });
 $("tiers").addEventListener("click", (e) => { const b = e.target.closest("[data-t]"); if (!b) return; const k = b.dataset.t; F.tiers.has(k) ? F.tiers.delete(k) : F.tiers.add(k); shown = PAGE; render(); });
+$("fLinux").addEventListener("click", () => { F.linux = !F.linux; LS.set("sw-vuln-linux", F.linux ? "1" : "0"); shown = PAGE; render(); });
 [["fStack", "stack"], ["fKev", "kev"], ["fFix", "fix"], ["fNew", "nw"], ["fDue", "due"], ["fInv", "inv"]].forEach(([id, k]) => $(id).addEventListener("click", () => {
   if (k === "inv" && !ENT){ openSettings(); toast("Load an inventory export first"); return; }
   if (k === "stack" && !STK.size){ openStack(); return; }
