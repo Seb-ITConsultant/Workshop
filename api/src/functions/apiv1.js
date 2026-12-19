@@ -283,7 +283,7 @@ async function routePatch(req) {
     month, release_date: (() => { const [y, mo] = month.split("-"); return patchTuesday(+y, MON.indexOf(mo)).toISOString().slice(0, 10); })(),
     summary: { cves: d.rows.length, exploited: d.rows.filter((r) => r.ex).length, critical: d.rows.filter((r) => r.sev === "Critical").length, publicly_disclosed: d.rows.filter((r) => r.pd).length, azure_linux_hidden: d.skippedLinux || 0 },
     updates,
-    vulnerabilities: rows.map((r) => ({ cve: r.id, title: r.title, severity: r.sev, cvss: r.cvss, exploited: r.ex, publicly_disclosed: r.pd, impact: r.impact, extra_steps: r.steps ? { customer_action_required: !!r.steps.act, workarounds: r.steps.wk, mitigations: r.steps.mit, notes: r.steps.faq, other_fixes: r.steps.fix.map((f) => ({ text: f.t, url: f.u })) } : null, family: famMain(r.prods), kbs: r.kbs.map((k) => k.kb), products: Array.from(new Set(r.prods.map(shortProd))), update_guide: "https://msrc.microsoft.com/update-guide/vulnerability/" + r.id }))
+    vulnerabilities: rows.map((r) => ({ cve: r.id, title: r.title, severity: r.sev, cvss: r.cvss, exploited: r.ex, publicly_disclosed: r.pd, impact: r.impact, extra_steps: r.steps ? { workarounds: r.steps.wk, mitigations: r.steps.mit, notes: r.steps.faq, other_fixes: r.steps.fix.map((f) => ({ text: f.t, url: f.u })) } : null, family: famMain(r.prods), kbs: r.kbs.map((k) => k.kb), products: Array.from(new Set(r.prods.map(shortProd))), update_guide: "https://msrc.microsoft.com/update-guide/vulnerability/" + r.id }))
   });
 }
 

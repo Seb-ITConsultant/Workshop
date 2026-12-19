@@ -237,7 +237,6 @@ function steps(v) {
   });
   (v.Notes || []).forEach((n) => {
     const ttl = String(n.Title || ""); const val = String(n.Value || "");
-    if (/customer action/i.test(ttl) && /yes|required/i.test(txt(val))) out.act = true;
     if (/FAQ|Mitigat|Workaround/i.test(ttl) || n.Type === 4) {
       const paras = txt(val).split(/\n+/);
       paras.forEach((p, i) => { if (STEP_RX.test(p) && out.faq.length < 3) { const q = i > 0 && /\?$/.test(paras[i - 1]) ? paras[i - 1] + " " : ""; out.faq.push((q + p).slice(0, 600)); } });
@@ -246,7 +245,9 @@ function steps(v) {
   const uniq = (a) => Array.from(new Set(a)).slice(0, 4);
   out.wk = uniq(out.wk); out.mit = uniq(out.mit); out.faq = uniq(out.faq);
   const seen = new Set(); out.fix = out.fix.filter((f) => { const k = f.t + f.u; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
-  return (out.wk.length || out.mit.length || out.faq.length || out.fix.length || out.act) ? out : null;
+  if ((v.Remediations || []).some((r) => r.Type === 2 && /^\d{6,8}$/.test(String((r.Description && r.Description.Value) || "").trim()))) out.fix = [];
+  out.fix.forEach((f) => { if (/^release notes$/i.test(f.t) && f.u) { try { f.t = "Release notes: " + new URL(f.u).hostname.replace(/^www\./, ""); } catch (e) {} } });
+  return (out.wk.length || out.mit.length || out.faq.length || out.fix.length) ? out : null;
 }
 function slimCvrf(doc) {
   const pn = {};
