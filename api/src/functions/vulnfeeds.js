@@ -1,0 +1,153 @@
+// GET /api/vulnfeeds      -> merged security advisory RSS/Atom feeds (vendor PSIRTs, NCSC, CISA) as JSON, with CVE IDs extracted
+// GET /api/msrc?id=2026-Dec -> Microsoft Patch Tuesday (MSRC CVRF) slimmed to one row per CVE, with KB numbers
+// Optional app setting VULN_FEEDS_EXTRA: extra feeds as "Name|https://url;Name 2|https://url2"
+// No storage needed: results are cached in memory (feeds 30 min, MSRC 6 hours).
+const { app } = require("@azure/functions");
+
+const FEEDS = [
+  { id: "ncsc", name: "NCSC (UK)", url: "https://www.ncsc.gov.uk/api/1/services/v1/all-rss-feed.xml", gov: true },
+  { id: "cisa", name: "CISA advisories", url: "https://www.cisa.gov/cybersecurity-advisories/all.xml", gov: true },
+  { id: "msrcblog", name: "Microsoft MSRC", url: "https://msrc.microsoft.com/blog/feed", vendor: "microsoft" },
+  { id: "fortinet", name: "Fortinet PSIRT", url: "https://filestore.fortinet.com/fortiguard/rss/ir.xml", vendor: "fortinet" },
+  { id: "cisco", name: "Cisco PSIRT", url: "https://sec.cloudapps.cisco.com/security/center/psirtrss20/CiscoSecurityAdvisory.xml", vendor: "cisco" },
+  { id: "paloalto", name: "Palo Alto Networks", url: "https://security.paloaltonetworks.com/rss.xml", vendor: "paloaltonetworks" }
+];
+
+const FEED_TTL = 30 * 60000, MSRC_TTL = 6 * 3600000, MAX_AGE_DAYS = 45;
+let feedCache = null;
+const msrcCache = new Map();
+
+function extraFeeds() {
+  return String(process.env.VULN_FEEDS_EXTRA || "").split(";").map((s) => s.trim()).filter(Boolean).map((s, i) => {
+    const [name, url] = s.split("|").map((x) => (x || "").trim());
+    return url && /^https:\/\//.test(url) ? { id: "extra" + i, name: name || "Extra feed " + (i + 1), url } : null;
+  }).filter(Boolean);
+}
+
+const ENT = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
+function clean(s) {
+  return String(s || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => {
+      if (e[0] === "#") { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return isFinite(n) ? String.fromCodePoint(n) : m; }
+      return ENT[e.toLowerCase()] ?? m;
+    })
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function tag(block, names) {
+  for (const n of names) {
+    const m = new RegExp("<" + n + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + n + ">", "i").exec(block);
+    if (m) return m[1];
+  }
+  return "";
+}
+function link(block) {
+  const atom = /<link\b[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(block) || /<link\b[^>]*href=["']([^"']+)["']/i.exec(block);
+  if (atom) return atom[1];
+  return clean(tag(block, ["link", "guid"]));
+}
+
+function parseFeed(xml, feed) {
+  const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
+  const cutoff = Date.now() - MAX_AGE_DAYS * 86400000;
+  return blocks.map((b) => {
+    const title = clean(tag(b, ["title"]));
+    const summary = clean(tag(b, ["description", "summary", "content:encoded", "content"])).slice(0, 600);
+    const raw = clean(tag(b, ["pubDate", "published", "updated", "dc:date"]));
+    const d = new Date(raw);
+    const text = title + " " + summary + " " + b;
+    const cves = Array.from(new Set((text.match(/CVE-\d{4}-\d{4,7}/gi) || []).map((c) => c.toUpperCase()))).slice(0, 40);
+    const sev = /\bcritical\b/i.test(title + " " + summary) ? "critical" : /\bhigh\b/i.test(title + " " + summary) ? "high" : "";
+    return { src: feed.id, name: feed.name, gov: !!feed.gov, vendor: feed.vendor || "", title: title.slice(0, 300), link: link(b).slice(0, 500), date: isNaN(d) ? "" : d.toISOString(), summary: summary.slice(0, 400), cves, sev };
+  }).filter((x) => x.title && (!x.date || new Date(x.date).getTime() >= cutoff));
+}
+
+async function getText(url, accept) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; WorkshopVulnFeeds/1.0)", Accept: accept || "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return await r.text();
+  } finally { clearTimeout(t); }
+}
+
+async function loadFeeds() {
+  if (feedCache && Date.now() - feedCache.t < FEED_TTL) return feedCache;
+  const list = FEEDS.concat(extraFeeds());
+  const results = await Promise.all(list.map(async (f) => {
+    try {
+      const items = parseFeed(await getText(f.url), f);
+      return { feed: { id: f.id, name: f.name, ok: true, count: items.length }, items };
+    } catch (e) {
+      return { feed: { id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120) }, items: [] };
+    }
+  }));
+  const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 800);
+  const fresh = { t: Date.now(), feeds: results.map((r) => r.feed), items };
+  if (results.some((r) => r.feed.ok)) feedCache = fresh;
+  return fresh;
+}
+
+const SEVR = { Critical: 4, Important: 3, Moderate: 2, Low: 1 };
+function slimCvrf(doc) {
+  const pn = {};
+  ((doc.ProductTree || {}).FullProductName || []).forEach((p) => { pn[p.ProductID] = p.Value; });
+  return (doc.Vulnerability || []).map((v) => {
+    let sev = "", ex = false, pd = false, impact = "";
+    const prods = new Set();
+    (v.Threats || []).forEach((t) => {
+      const val = String((t.Description && t.Description.Value) || "");
+      if (/Exploited:/i.test(val)) { if (/Exploited:\s*Yes/i.test(val)) ex = true; if (/Publicly Disclosed:\s*Yes/i.test(val)) pd = true; }
+      else if (SEVR[val]) { if (SEVR[val] > (SEVR[sev] || 0)) sev = val; }
+      else if (t.Type === 0 && !impact) impact = val;
+      (t.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
+    });
+    const kbs = new Map();
+    (v.Remediations || []).forEach((r) => {
+      const d = String((r.Description && r.Description.Value) || "").trim();
+      if (r.Type === 2 && /^\d{6,8}$/.test(d)) {
+        if (!kbs.has(d)) kbs.set(d, { kb: "KB" + d, url: r.URL || "", prods: new Set() });
+        (r.ProductID || []).forEach((id) => { if (pn[id]) kbs.get(d).prods.add(pn[id]); });
+      }
+      (r.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
+    });
+    const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
+    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null,
+      kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods).slice(0, 40) })), prods: Array.from(prods).slice(0, 60) };
+  });
+}
+
+app.http("vulnfeeds", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  handler: async () => {
+    try {
+      const data = await loadFeeds();
+      return { jsonBody: data, headers: { "Cache-Control": "public, max-age=600" } };
+    } catch (e) {
+      return { status: 502, jsonBody: { error: String(e.message || e) } };
+    }
+  }
+});
+
+app.http("msrc", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  handler: async (req) => {
+    const id = String(req.query.get("id") || "");
+    if (!/^\d{4}-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(id)) return { status: 400, jsonBody: { error: "id must look like 2026-Dec" } };
+    const hit = msrcCache.get(id);
+    if (hit && Date.now() - hit.t < MSRC_TTL) return { jsonBody: hit.data, headers: { "Cache-Control": "public, max-age=3600" } };
+    try {
+      const doc = JSON.parse(await getText("https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/" + id, "application/json"));
+      const data = { id, t: Date.now(), rows: slimCvrf(doc) };
+      msrcCache.set(id, { t: Date.now(), data });
+      return { jsonBody: data, headers: { "Cache-Control": "public, max-age=3600" } };
+    } catch (e) {
+      return { status: 502, jsonBody: { error: "MSRC fetch failed: " + String(e.message || e) } };
+    }
+  }
+});
