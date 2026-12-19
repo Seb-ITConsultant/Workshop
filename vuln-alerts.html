@@ -256,6 +256,11 @@ details.legend summary{cursor:pointer;font-weight:600}
 .pr{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;align-items:start}
 .pr:last-child{border-bottom:0}
 @media(max-width:600px){.kb,.pr{grid-template-columns:minmax(0,1fr)}}
+.grp{border-bottom:1px solid var(--line)}
+.grp:last-child{border-bottom:0}
+.grp>summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;cursor:pointer;min-height:48px}
+.grp[open]>summary{background:var(--chip)}
+.grp .kb,.grp .pr{padding-left:22px}
 </style>
 <div class="ptbar">
   <div class="f"><label for="ptMonth">Release</label><select id="ptMonth"></select></div>
@@ -1248,13 +1253,16 @@ function parseCvrf(doc){
     (v.Remediations || []).forEach((r) => {
       const d = String((r.Description && r.Description.Value) || "").trim();
       if (r.Type === 2 && /^\d{6,8}$/.test(d)){
-        if (!kbs.has(d)) kbs.set(d, { kb: "KB" + d, url: r.URL || "", prods: new Set() });
+        if (!kbs.has(d)) kbs.set(d, { kb: "KB" + d, url: r.URL || "", prods: new Set(), sup: new Set(), sub: r.SubType || "", rs: "" });
+        const kk = kbs.get(d);
+        String(r.Supercedence || r.Supersedence || "").split(/[^0-9]+/).filter((x) => x.length >= 6).forEach((x) => kk.sup.add("KB" + x));
+        const rr = String((r.RestartRequired && r.RestartRequired.Value) || r.RestartRequired || ""); if (/yes/i.test(rr)) kk.rs = "Yes"; else if (!kk.rs && /maybe/i.test(rr)) kk.rs = "Maybe";
         (r.ProductID || []).forEach((id) => { if (pn[id]) kbs.get(d).prods.add(pn[id]); });
       }
       (r.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
     });
     const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
-    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null, kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods) })), prods: Array.from(prods) };
+    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null, kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods), sup: Array.from(k.sup), sub: k.sub, rs: k.rs })), prods: Array.from(prods) };
   });
 }
 async function ptLoad(){
@@ -1293,10 +1301,26 @@ function ptFiltered(){
   return PT.rows.filter((r) => (!PT.ex || r.ex) && (!PT.crit || r.sev === "Critical") && (!PT.dis || r.pd) && (!q || (r.id + " " + r.title + " " + r.prods.join(" ") + " " + r.kbs.map((k) => k.kb).join(" ")).toLowerCase().includes(q)))
     .sort((a, b) => (b.ex - a.ex) || ((SEVR[b.sev] || 0) - (SEVR[a.sev] || 0)) || ((b.cvss || 0) - (a.cvss || 0)));
 }
+const FAM = [[/\.NET Framework/i, ".NET Framework"], [/ASP\.NET Core|\.NET \d|\.NET$|\bNuGet\b|PowerShell \d/i, ".NET and PowerShell"], [/Exchange Server/i, "Exchange Server"], [/SharePoint/i, "SharePoint"], [/SQL Server/i, "SQL Server"], [/Office|Microsoft 365 Apps|\bWord\b|\bExcel\b|Outlook|PowerPoint|Visio|\bProject\b|\bAccess\b|OneNote|Publisher/i, "Office and Microsoft 365 Apps"], [/Visual Studio|\bGit\b|Python|VS Code/i, "Developer tools"], [/\bEdge\b/i, "Edge"], [/Azure|Defender|Intune|Entra/i, "Azure and cloud agents"], [/Dynamics|Business Central/i, "Dynamics"], [/Teams|Skype|Lync/i, "Teams and Skype"], [/Windows Server/i, "Windows Server"], [/Windows (10|11)|Windows App|Remote Desktop client/i, "Windows client"]];
+function famOf(name){ const f = FAM.find((x) => x[0].test(name)); return f ? f[1] : String(name).replace(/^Microsoft /, "").split(" ").slice(0, 2).join(" "); }
+function famMain(prods){ const c = new Map(); prods.forEach((p) => { const f = famOf(p); c.set(f, (c.get(f) || 0) + 1); }); let best = "Other", n = 0; c.forEach((v, k) => { if (v > n){ n = v; best = k; } }); return best; }
+function shortProd(p){ return String(p).replace(/^Microsoft /, "").replace(/ for (x64|32-bit|ARM64|x86|Itanium)[- ]based Systems/gi, "").replace(/ for (x64|32-bit|ARM64) Systems/gi, "").replace(/ \(Server Core installation\)/gi, " Core").replace(/Windows Server /g, "Server ").replace(/ version /gi, " ").trim(); }
 function ptKbs(rows){
   const m = new Map();
-  rows.forEach((r) => r.kbs.forEach((k) => { if (!m.has(k.kb)) m.set(k.kb, { kb: k.kb, url: k.url, n: 0, ex: false, crit: false, prods: new Set() }); const e = m.get(k.kb); e.n++; if (r.ex) e.ex = true; if (r.sev === "Critical") e.crit = true; k.prods.forEach((p) => e.prods.add(p)); }));
-  return Array.from(m.values()).sort((a, b) => (b.ex - a.ex) || (b.crit - a.crit) || (b.n - a.n));
+  rows.forEach((r) => r.kbs.forEach((k) => {
+    if (!m.has(k.kb)) m.set(k.kb, { kb: k.kb, url: k.url, n: 0, ex: false, crit: false, prods: new Set(), sup: new Set(), sub: k.sub || "", rs: "" });
+    const e = m.get(k.kb); e.n++; if (r.ex) e.ex = true; if (r.sev === "Critical") e.crit = true;
+    k.prods.forEach((p) => e.prods.add(p)); (k.sup || []).forEach((x) => e.sup.add(x));
+    if (k.rs === "Yes" || (!e.rs && k.rs)) e.rs = k.rs;
+  }));
+  const list = Array.from(m.values());
+  list.forEach((e) => { e.fam = famMain(Array.from(e.prods)); e.short = Array.from(new Set(Array.from(e.prods).map(shortProd))); });
+  return list.sort((a, b) => (b.ex - a.ex) || (b.crit - a.crit) || (b.n - a.n));
+}
+function ptGroups(list, famFn){
+  const g = new Map();
+  list.forEach((x) => { const f = famFn(x); if (!g.has(f)) g.set(f, []); g.get(f).push(x); });
+  return Array.from(g.entries()).map(([f, a]) => ({ f, a, ex: a.some((x) => x.ex), crit: a.some((x) => x.crit || x.sev === "Critical") })).sort((x, y) => (y.ex - x.ex) || (y.crit - x.crit) || (y.a.length - x.a.length));
 }
 function ptShort(arr, n){ const a = Array.from(arr); return a.slice(0, n).join(", ") + (a.length > n ? " +" + (a.length - n) + " more" : ""); }
 function ptRender(){
@@ -1305,8 +1329,11 @@ function ptRender(){
   $("ptTiles").innerHTML = [["all", "All CVEs", all.length, "var(--low)", none], ["ex", "Exploited", all.filter((r) => r.ex).length, "var(--act)", PT.ex], ["crit", "Critical", all.filter((r) => r.sev === "Critical").length, "var(--high)", PT.crit], ["dis", "Publicly disclosed", all.filter((r) => r.pd).length, "var(--med)", PT.dis]].map(([k, n, v, c, on]) => `<button class="tier${on ? " on" : ""}" data-pt="${k}" style="--c:${c}"><b>${v}</b><span>${n}</span></button>`).join("");
   const rows = ptFiltered();
   const kbs = ptKbs(rows);
-  $("ptKbs").innerHTML = kbs.length ? kbs.slice(0, 30).map((k) => `<div class="kb"><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.prods, 3))}</span><span class="hint">${plural(k.n, "CVE")}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}${k.crit ? ` <span class="tag soon">CRITICAL</span>` : ""}</span></div>`).join("") : `<div class="kb"><span class="hint" style="grid-column:1/-1">${PT.src === "nvd" ? "KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE." : PT.loaded ? "No updates for this filter." : "Open this tab to load the latest release."}</span></div>`;
-  $("ptList").innerHTML = rows.length ? rows.slice(0, 200).map((r) => `<div class="pr"><div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><div>${r.ex ? `<span class="tag late">EXPLOITED</span> ` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}</div></div><div><b>${esc(r.title)}</b><div class="hint">${esc(ptShort(r.prods, 4))}${r.kbs.length ? " &middot; " + esc(r.kbs.map((k) => k.kb).slice(0, 4).join(", ")) : ""}</div></div><div class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</div></div>`).join("") + (rows.length > 200 ? `<div class="pr hint">+${rows.length - 200} more, use search to narrow.</div>` : "") : `<div class="pr hint">No vulnerabilities for this filter.</div>`;
+  const supAll = new Set(); kbs.forEach((k) => k.sup.forEach((x) => supAll.add(x)));
+  const kbRow = (k) => `<div class="kb"><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.short, 4))}${k.sup.size ? `<div class="hint">Replaces ${esc(Array.from(k.sup).slice(0, 3).join(", "))}</div>` : ""}</span><span class="hint">${plural(k.n, "CVE")}${k.sub ? " &middot; " + esc(k.sub) : ""}${k.rs === "Yes" ? " &middot; restart" : ""}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}</span></div>`;
+  $("ptKbs").innerHTML = kbs.length ? ptGroups(kbs, (k) => k.fam).map((g) => `<details class="grp"${g.ex ? " open" : ""}><summary><b>${esc(g.f)}</b><span class="hint">${plural(g.a.length, "update")} &middot; ${plural(new Set(g.a.flatMap((k) => rows.filter((r) => r.kbs.some((x) => x.kb === k.kb)).map((r) => r.id))).size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}</summary>${g.a.map(kbRow).join("")}</details>`).join("") : `<div class="kb"><span class="hint" style="grid-column:1/-1">${PT.src === "nvd" ? "KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE." : PT.loaded ? "No updates for this filter." : "Open this tab to load the latest release."}</span></div>`;
+  const vRow = (r) => `<div class="pr"><div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><div>${r.ex ? `<span class="tag late">EXPLOITED</span> ` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}</div></div><div><b>${esc(r.title)}</b><div class="hint">${esc(ptShort(Array.from(new Set(r.prods.map(shortProd))), 4))}${r.kbs.length ? " &middot; " + esc(r.kbs.map((k) => k.kb).slice(0, 4).join(", ")) : ""}</div></div><div class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</div></div>`;
+  $("ptList").innerHTML = rows.length ? ptGroups(rows, (r) => famMain(r.prods)).map((g) => `<details class="grp"${g.ex ? " open" : ""}><summary><b>${esc(g.f)}</b><span class="hint">${plural(g.a.length, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}</summary>${g.a.map(vRow).join("")}</details>`).join("") : `<div class="pr hint">No vulnerabilities for this filter.</div>`;
 }
 function ptText(){
   const rows = ptFiltered(); const kbs = ptKbs(rows);
@@ -1314,7 +1341,7 @@ function ptText(){
   const ex = rows.filter((r) => r.ex);
   L.push("EXPLOITED (patch first)"); if (!ex.length) L.push("  None"); ex.forEach((r) => L.push("  " + r.id + " " + r.title + (r.kbs.length ? " [" + r.kbs.map((k) => k.kb).slice(0, 3).join(", ") + "]" : "")));
   L.push("", "CRITICAL"); rows.filter((r) => r.sev === "Critical" && !r.ex).slice(0, 25).forEach((r) => L.push("  " + r.id + " " + r.title));
-  if (kbs.length){ L.push("", "UPDATES TO DEPLOY"); kbs.slice(0, 20).forEach((k) => L.push("  " + k.kb + " (" + plural(k.n, "CVE") + (k.ex ? ", fixes exploited" : "") + "): " + ptShort(k.prods, 3))); }
+  if (kbs.length){ L.push("", "UPDATES TO DEPLOY"); ptGroups(kbs, (k) => k.fam).forEach((g) => { L.push("  " + g.f + (g.ex ? " (fixes exploited)" : "")); g.a.slice(0, 12).forEach((k) => L.push("    " + k.kb + ": " + ptShort(k.short, 3) + (k.sup.size ? " (replaces " + Array.from(k.sup).slice(0, 2).join(", ") + ")" : ""))); }); }
   L.push("", "Source: " + (PT.src === "msrc" ? "Microsoft Security Response Center" : "NIST NVD and CISA KEV") + ". https://msrc.microsoft.com/update-guide");
   return L.join("\n");
 }

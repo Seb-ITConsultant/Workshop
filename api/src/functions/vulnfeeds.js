@@ -113,14 +113,17 @@ function slimCvrf(doc) {
     (v.Remediations || []).forEach((r) => {
       const d = String((r.Description && r.Description.Value) || "").trim();
       if (r.Type === 2 && /^\d{6,8}$/.test(d)) {
-        if (!kbs.has(d)) kbs.set(d, { kb: "KB" + d, url: r.URL || "", prods: new Set() });
+        if (!kbs.has(d)) kbs.set(d, { kb: "KB" + d, url: r.URL || "", prods: new Set(), sup: new Set(), sub: r.SubType || "", rs: "" });
+        const kk = kbs.get(d);
+        String(r.Supercedence || r.Supersedence || "").split(/[^0-9]+/).filter((x) => x.length >= 6).forEach((x) => kk.sup.add("KB" + x));
+        const rr = String((r.RestartRequired && r.RestartRequired.Value) || r.RestartRequired || ""); if (/yes/i.test(rr)) kk.rs = "Yes"; else if (!kk.rs && /maybe/i.test(rr)) kk.rs = "Maybe";
         (r.ProductID || []).forEach((id) => { if (pn[id]) kbs.get(d).prods.add(pn[id]); });
       }
       (r.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
     });
     const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
     return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null,
-      kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods).slice(0, 40) })), prods: Array.from(prods).slice(0, 60) };
+      kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods).slice(0, 40), sup: Array.from(k.sup).slice(0, 6), sub: k.sub, rs: k.rs })), prods: Array.from(prods).slice(0, 60) };
   });
 }
 
