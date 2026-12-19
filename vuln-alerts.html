@@ -1390,7 +1390,9 @@ function ptText(){
 function avRender(){
   [["avCve", AV.cve], ["avGov", AV.gov], ["avHit", AV.hit]].forEach(([id, on]) => $(id).classList.toggle("on", on));
   const ids = new Set(items.map((i) => i.id));
-  $("avSrc").innerHTML = `<span class="lbl">Sources</span>` + (ADV.feeds.length ? ADV.feeds.map((f) => `<button class="chip${AV.src.has(f.id) ? " on" : ""}" data-src="${esc(f.id)}" title="${esc(f.error || "")}">${f.ok ? "" : "&#9888; "}${esc(f.name)}<span class="n">${f.ok ? f.count : "error"}</span></button>`).join("") : `<span class="hint">No feeds loaded</span>`) + (AV.src.size ? `<button class="chip ghost" data-src="">Clear</button>` : "");
+  const good = ADV.feeds.filter((f) => f.ok && f.count), bad = ADV.feeds.filter((f) => !f.ok || !f.count);
+  const shownF = AV.all ? ADV.feeds : good;
+  $("avSrc").innerHTML = `<span class="lbl">Sources</span>` + (ADV.feeds.length ? shownF.map((f) => `<button class="chip${AV.src.has(f.id) ? " on" : ""}" data-src="${esc(f.id)}" title="${esc(f.error || "")}">${f.ok ? "" : "&#9888; "}${esc(f.name)}<span class="n">${f.ok ? f.count : "error"}</span></button>`).join("") : `<span class="hint">No feeds loaded</span>`) + (bad.length ? `<button class="chip ghost" data-srcall="1" title="${esc(bad.map((f) => f.name + (f.error ? ": " + f.error : ": nothing in the last 45 days")).join("; "))}">${AV.all ? "Hide quiet sources" : "+" + bad.length + " quiet or unavailable"}</button>` : "") + (AV.src.size ? `<button class="chip ghost" data-src="">Clear</button>` : "");
   const q = $("avQ").value.trim().toLowerCase();
   const list = ADV.items.filter((a) => (!AV.src.size || AV.src.has(a.src)) && (!AV.cve || (a.cves || []).length) && (!AV.gov || a.gov) && (!AV.hit || (a.cves || []).some((c) => ids.has(c))) && (!q || (a.title + " " + a.summary + " " + (a.cves || []).join(" ") + " " + a.name).toLowerCase().includes(q)));
   $("avProg").textContent = ADV.t ? list.length + " of " + ADV.items.length + " advisories from the last 45 days. Feeds checked " + new Date(ADV.t).toLocaleString("en-GB") + "." : (location.protocol === "file:" ? "Advisory feeds need the website version (they come from the site API)." : "Advisory feeds not loaded yet.");
@@ -1503,7 +1505,7 @@ $("avQ").addEventListener("input", avRender);
 $("avCve").addEventListener("click", () => { AV.cve = !AV.cve; avRender(); });
 $("avGov").addEventListener("click", () => { AV.gov = !AV.gov; avRender(); });
 $("avHit").addEventListener("click", () => { AV.hit = !AV.hit; avRender(); });
-$("avSrc").addEventListener("click", (e) => { const b = e.target.closest("[data-src]"); if (!b) return; const k = b.dataset.src; if (!k) AV.src.clear(); else AV.src.has(k) ? AV.src.delete(k) : AV.src.add(k); avRender(); });
+$("avSrc").addEventListener("click", (e) => { if (e.target.closest("[data-srcall]")){ AV.all = !AV.all; avRender(); return; } const b = e.target.closest("[data-src]"); if (!b) return; const k = b.dataset.src; if (!k) AV.src.clear(); else AV.src.has(k) ? AV.src.delete(k) : AV.src.add(k); avRender(); });
 $("avList").addEventListener("click", (e) => {
   const b = e.target.closest("[data-cve]"); if (!b) return;
   const c = b.dataset.cve;

@@ -18,6 +18,33 @@ const FEEDS = [
   { id: "draytek", name: "DrayTek", url: "https://www.draytek.com/about/security-advisory/", vendor: "draytek", html: /\/about\/security-advisory\/[a-z0-9][a-z0-9,\-]+\/?$/i, base: "https://www.draytek.com" }
 ];
 
+// Extra vendors: each tries its candidate URLs in order; a feed is parsed as RSS/Atom, a web page is scanned for advisory links
+const AUTO = [
+  { id: "sonicwall", name: "SonicWall", vendor: "sonicwall", urls: ["https://psirt.global.sonicwall.com/vuln-list/rss", "https://psirt.global.sonicwall.com/rss", "https://psirt.global.sonicwall.com/vuln-list"] },
+  { id: "sophos", name: "Sophos", vendor: "sophos", urls: ["https://www.sophos.com/en-us/security-advisories/feed", "https://www.sophos.com/en-us/security-advisories"] },
+  { id: "ivanti", name: "Ivanti", vendor: "ivanti", urls: ["https://www.ivanti.com/blog/topics/security-advisory/rss", "https://www.ivanti.com/blog/topics/security-advisory"] },
+  { id: "citrix", name: "Citrix", vendor: "citrix", urls: ["https://support.citrix.com/feed/products/all/securitybulletins.rss", "https://support.citrix.com/securitybulletins"] },
+  { id: "checkpoint", name: "Check Point", vendor: "checkpoint", urls: ["https://advisories.checkpoint.com/rss/", "https://www.checkpoint.com/advisories/"] },
+  { id: "juniper", name: "Juniper", vendor: "juniper", urls: ["https://kb.juniper.net/InfoCenter/index?page=rss&channel=SIRT&cat=SIRT_1&detail=content", "https://supportportal.juniper.net/s/topic/0TO1Y000000F5L8WAK/security-advisories"] },
+  { id: "connectwise", name: "ConnectWise", vendor: "connectwise", urls: ["https://www.connectwise.com/company/trust/security-bulletins"] },
+  { id: "nable", name: "N-able", vendor: "n-able", urls: ["https://www.n-able.com/security-and-privacy/security-advisories", "https://www.n-able.com/trust/security-advisories"] },
+  { id: "kaseya", name: "Kaseya", vendor: "kaseya", urls: ["https://www.kaseya.com/trust-center/security-advisories/", "https://helpdesk.kaseya.com/hc/en-gb/sections/360002058972-Security-Notices"] },
+  { id: "veeam", name: "Veeam", vendor: "veeam", urls: ["https://www.veeam.com/services/kb-rss.xml?type=security", "https://www.veeam.com/knowledge-base.html?type=security"] },
+  { id: "3cx", name: "3CX", vendor: "3cx", urls: ["https://www.3cx.com/blog/category/security/feed/", "https://www.3cx.com/blog/feed/"], match: /security|vulnerab|CVE-|patch|hotfix/i },
+  { id: "mitel", name: "Mitel", vendor: "mitel", urls: ["https://www.mitel.com/support/security-advisories"] },
+  { id: "yealink", name: "Yealink", vendor: "yealink", urls: ["https://www.yealink.com/en/trust-center/security-advisories", "https://www.yealink.com/en/trust-center"] },
+  { id: "synology", name: "Synology", vendor: "synology", urls: ["https://www.synology.com/en-global/security/advisory?rss=1", "https://www.synology.com/en-global/security/advisory"] },
+  { id: "qnap", name: "QNAP", vendor: "qnap", urls: ["https://www.qnap.com/en/security-advisories/rss", "https://www.qnap.com/en/security-advisories"] },
+  { id: "zyxel", name: "Zyxel", vendor: "zyxel", urls: ["https://www.zyxel.com/global/en/support/security-advisories"] },
+  { id: "tplink", name: "TP-Link", vendor: "tp-link", urls: ["https://www.tp-link.com/us/press/security-advisory/"] },
+  { id: "netgear", name: "Netgear", vendor: "netgear", urls: ["https://www.netgear.com/about/security/"] },
+  { id: "chrome", name: "Google Chrome", vendor: "google", urls: ["https://chromereleases.googleblog.com/feeds/posts/default"], match: /Stable Channel Update for Desktop|Extended Stable/i },
+  { id: "firefox", name: "Mozilla Firefox", vendor: "mozilla", urls: ["https://www.mozilla.org/en-US/security/advisories/feed/", "https://www.mozilla.org/en-US/security/advisories/"] },
+  { id: "adobe", name: "Adobe", vendor: "adobe", urls: ["https://helpx.adobe.com/security/security-bulletin.html"] },
+  { id: "apple", name: "Apple", vendor: "apple", urls: ["https://support.apple.com/en-us/100100"] },
+  { id: "vmware", name: "VMware (Broadcom)", vendor: "vmware", urls: ["https://support.broadcom.com/web/ecx/security-advisory?segment=VC"] }
+];
+
 const FEED_TTL = 30 * 60000, MSRC_TTL = 6 * 3600000, MAX_AGE_DAYS = 45;
 let feedCache = null;
 const msrcCache = new Map();
@@ -98,6 +125,56 @@ function parseTeamViewer(html, feed) {
   return out;
 }
 
+const DATE_RE = /(\d{4}-\d{2}-\d{2})|((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.? \d{1,2},? \d{4})|(\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]* \d{4})/i;
+const NAV_RE = /^(security advisories|security bulletins?|subscribe|report( a)? (vulnerability|security issue)|privacy|learn more|read more|view all|see all|home|support|contact|next|previous|more)$/i;
+function parseGeneric(html, f, baseUrl) {
+  const seen = new Set(), out = [];
+  const host = new URL(baseUrl).hostname.split(".").slice(-2).join(".");
+  const re = /<a\b[^>]*href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  const cutoff = Date.now() - MAX_AGE_DAYS * 86400000;
+  let m;
+  while ((m = re.exec(html)) && out.length < 25) {
+    let href;
+    try { href = new URL(m[1], baseUrl).toString(); } catch (e) { continue; }
+    if (!href.includes(host) || href.replace(/\/$/, "") === baseUrl.replace(/\/$/, "")) continue;
+    const title = clean(m[2]);
+    if (title.length < 14 || title.length > 260 || NAV_RE.test(title)) continue;
+    const near = clean(html.slice(m.index, m.index + 900));
+    if (!/CVE-\d{4}-\d{4,}|vulnerab|advisor|bulletin|security (update|fix|release|issue)|PSIRT|exploit|injection|overflow|bypass|privilege/i.test(title + " " + href)) continue;
+    if (f.match && !f.match.test(title)) continue;
+    if (seen.has(href)) continue;
+    seen.add(href);
+    const dm = DATE_RE.exec(near);
+    const d = dm ? new Date(dm[0].replace(/(\d+) (\w+) (\d{4})/, "$2 $1, $3")) : null;
+    if (d && !isNaN(d) && d.getTime() < cutoff) continue;
+    const cves = Array.from(new Set((near.match(/CVE-\d{4}-\d{4,7}/gi) || []).map((c) => c.toUpperCase()))).slice(0, 20);
+    out.push({ src: f.id, name: f.name, gov: false, vendor: f.vendor || "", title: title.slice(0, 300), link: href.slice(0, 500), date: d && !isNaN(d) ? d.toISOString() : "", summary: "", cves, sev: /critical/i.test(near.slice(0, 400)) ? "critical" : "" });
+  }
+  return out;
+}
+
+async function loadAuto(f) {
+  let lastErr = "no advisories found";
+  for (const u of f.urls) {
+    try {
+      const text = await getText(u, "application/rss+xml, application/atom+xml, application/xml, text/html, */*", 9000);
+      let items;
+      if (/<(rss|feed|rdf:RDF)\b/i.test(text.slice(0, 1500))) items = parseFeed(text, f).filter((x) => !f.match || f.match.test(x.title + " " + x.summary));
+      else {
+        const a1 = /<link[^>]+type=["']application\/(?:rss|atom)\+xml["'][^>]*href=["']([^"']+)["']/i.exec(text) || /<link[^>]+href=["']([^"']+)["'][^>]*type=["']application\/(?:rss|atom)\+xml["']/i.exec(text);
+        const alt = a1 ? a1[1] : "";
+        items = parseGeneric(text, f, u);
+        if (!items.length && alt) {
+          const fu = new URL(alt, u).toString();
+          try { items = parseFeed(await getText(fu, undefined, 9000), f).filter((x) => !f.match || f.match.test(x.title)); } catch (e) {}
+        }
+      }
+      if (items.length) return { items, url: u };
+    } catch (e) { lastErr = String(e.message || e).slice(0, 80); }
+  }
+  throw new Error(lastErr);
+}
+
 function parseFeed(xml, feed) {
   if (feed.custom === "teamviewer") return parseTeamViewer(xml, feed);
   if (feed.html) return parseHtml(xml, feed);
@@ -118,9 +195,9 @@ function parseFeed(xml, feed) {
   }).filter((x) => x.title && (!x.date || new Date(x.date).getTime() >= cutoff));
 }
 
-async function getText(url, accept) {
+async function getText(url, accept, ms) {
   const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), 15000);
+  const t = setTimeout(() => ctl.abort(), ms || 12000);
   try {
     const r = await fetch(url, { signal: ctl.signal, headers: { "User-Agent": "Mozilla/5.0 (compatible; WorkshopVulnFeeds/1.0)", Accept: accept || "application/rss+xml, application/atom+xml, application/xml, text/xml, */*" } });
     if (!r.ok) throw new Error("HTTP " + r.status);
@@ -139,7 +216,12 @@ async function loadFeeds() {
       return { feed: { id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120) }, items: [] };
     }
   }));
-  const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 800);
+  const auto = await Promise.all(AUTO.map(async (f) => {
+    try { const r = await loadAuto(f); return { feed: { id: f.id, name: f.name, ok: true, count: r.items.length }, items: r.items }; }
+    catch (e) { return { feed: { id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120) }, items: [] }; }
+  }));
+  results.push(...auto);
+  const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 1200);
   const fresh = { t: Date.now(), feeds: results.map((r) => r.feed), items };
   if (results.some((r) => r.feed.ok)) feedCache = fresh;
   return fresh;
