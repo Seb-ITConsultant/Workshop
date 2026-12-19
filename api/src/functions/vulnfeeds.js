@@ -14,6 +14,7 @@ const FEEDS = [
   { id: "paloalto", name: "Palo Alto Networks", url: "https://security.paloaltonetworks.com/rss.xml", vendor: "paloaltonetworks" },
   { id: "watchguard", name: "WatchGuard PSIRT", url: "https://psirt.watchguard.com/feeds/rss.xml", vendor: "watchguard" },
   { id: "ubiquiti", name: "Ubiquiti (UniFi)", url: "https://community.ui.com/rss/releases/Security/f3f45fa2-1784-4594-b48d-28baf317b208", vendor: "ui" },
+  { id: "teamviewer", name: "TeamViewer", url: "https://www.teamviewer.com/en/resources/trust-center/security-bulletins/", vendor: "teamviewer", custom: "teamviewer" },
   { id: "draytek", name: "DrayTek", url: "https://www.draytek.com/about/security-advisory/", vendor: "draytek", html: /\/about\/security-advisory\/[a-z0-9][a-z0-9,\-]+\/?$/i, base: "https://www.draytek.com" }
 ];
 
@@ -71,7 +72,34 @@ function parseHtml(html, feed) {
   return out;
 }
 
+function parseTeamViewer(html, feed) {
+  const text = clean(html);
+  const re = /(TV-\d{4}-\d{4})\s+([A-Z][a-z]{2,8}\.? \d{1,2}, \d{4})\s+([\s\S]*?)(?=TV-\d{4}-\d{4}\s+[A-Z][a-z]{2,8}\.? \d{1,2}, \d{4}|$)/g;
+  const cutoff = Date.now() - MAX_AGE_DAYS * 86400000;
+  const seen = new Set(), out = [];
+  let m;
+  while ((m = re.exec(text)) && out.length < 30) {
+    const id = m[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const seg = m[3].slice(0, 900);
+    const cves = Array.from(new Set((seg.match(/CVE-\d{4}-\d{4,7}/gi) || []).map((c) => c.toUpperCase())));
+    let t = seg.replace(/CVE-\d{4}-\d{4,7},?\s*/gi, "");
+    const cut = t.search(/\s(Up to )?\d{1,2}\.\d \(|\s(Informative|Important|Critical|Moderate|Low)\b/);
+    const title = (cut > 0 ? t.slice(0, cut) : t.slice(0, 160)).trim();
+    const sevTxt = (seg.match(/\((Critical|High|Medium|Low)\)/i) || [])[1] || (seg.match(/\b(Critical|Important|Moderate|Low|Informative)\b/) || [])[1] || "";
+    const d = new Date(m[2]);
+    if (!isNaN(d) && d.getTime() < cutoff) continue;
+    const lm = new RegExp("href=[\"']([^\"']*" + id.toLowerCase() + "[^\"']*)[\"']", "i").exec(html);
+    let link = lm ? lm[1] : feed.url + "#" + id;
+    if (link.startsWith("/")) link = "https://www.teamviewer.com" + link;
+    out.push({ src: feed.id, name: feed.name, gov: false, vendor: feed.vendor, title: (id + " " + title).slice(0, 300), link: link.slice(0, 500), date: isNaN(d) ? "" : d.toISOString(), summary: "", cves, sev: /critical/i.test(sevTxt) ? "critical" : /high|important/i.test(sevTxt) ? "high" : "" });
+  }
+  return out;
+}
+
 function parseFeed(xml, feed) {
+  if (feed.custom === "teamviewer") return parseTeamViewer(xml, feed);
   if (feed.html) return parseHtml(xml, feed);
   const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
   const cutoff = Date.now() - MAX_AGE_DAYS * 86400000;
@@ -105,7 +133,7 @@ async function loadFeeds() {
   const list = FEEDS.concat(extraFeeds());
   const results = await Promise.all(list.map(async (f) => {
     try {
-      const items = parseFeed(await getText(f.url, f.html ? "text/html,*/*" : undefined), f);
+      const items = parseFeed(await getText(f.url, f.html || f.custom ? "text/html,*/*" : undefined), f);
       return { feed: { id: f.id, name: f.name, ok: true, count: items.length }, items };
     } catch (e) {
       return { feed: { id: f.id, name: f.name, ok: false, count: 0, error: String(e.message || e).slice(0, 120) }, items: [] };

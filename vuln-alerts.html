@@ -156,6 +156,14 @@ details.opts summary{cursor:pointer;font-weight:600}
 #moreF{display:contents}
 #moreF[hidden]{display:none}
 details.legend summary{cursor:pointer;font-weight:600}
+.vgrp{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px}
+.vgrp>summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;cursor:pointer;min-height:52px;list-style:none}
+.vgrp>summary::-webkit-details-marker{display:none}
+.vgrp>summary::after{content:"\25BE";margin-left:auto;color:var(--mute)}
+.vgrp[open]>summary::after{content:"\25B4"}
+.vgrp>summary b{font-size:16px}
+.vbody{display:grid;gap:10px;padding:0 10px 10px}
+.vbody .card{border-left-width:4px}
 </style>
 <div class="chips">
   <button class="chip" id="fNew">New</button>
@@ -167,6 +175,7 @@ details.legend summary{cursor:pointer;font-weight:600}
     <button class="chip" id="fKev">Exploited (KEV)</button>
     <button class="chip" id="fFix">Has fix info</button>
     <button class="chip" id="fDone">Dealt with: collapsed</button>
+    <button class="chip" id="fGroup">Group by vendor</button>
   </span>
   <details class="menu" id="actMenu"><summary class="btn">Actions &#9662;</summary><div class="pop">
     <button id="nocBtn">NOC wall mode</button>
@@ -380,6 +389,34 @@ const F = { tiers: new Set(["act"]), stack: false, kev: false, fix: false, nw: f
 const DMODES = { collapse: "Dealt with: collapsed", hide: "Dealt with: hidden", show: "Dealt with: shown" };
 const src = {};
 const OPEN = new Set();
+const OPENG = new Set();
+let GROUP = LS.get("sw-vuln-group", "1") === "1";
+const VLABEL = { ui: "Ubiquiti", ubiquiti: "Ubiquiti", paloaltonetworks: "Palo Alto Networks", "palo alto networks": "Palo Alto Networks", hp: "HP", hpe: "HPE", zohocorp: "Zoho (ManageEngine)", "n-able": "N-able", "tp-link": "TP-Link", draytek: "DrayTek", watchguard: "WatchGuard", sonicwall: "SonicWall", teamviewer: "TeamViewer", connectwise: "ConnectWise", vmware: "VMware", "": "Other or not yet listed" };
+function vkey(it){ let k = it.prods && it.prods[0] ? vname(it.prods[0].vendor) : vname(it.kvendor || it.vendor); if (k === "ui") k = "ubiquiti"; if (k === "*") k = ""; return k; }
+function vlabel(k){ return VLABEL[k] !== undefined ? VLABEL[k] : title(k); }
+function renderGroups(list){
+  const g = new Map();
+  list.forEach((it) => { const k = vkey(it); if (!g.has(k)) g.set(k, []); g.get(k).push(it); });
+  const groups = Array.from(g.entries()).map(([k, a]) => {
+    const open = a.filter((i) => !DONE[i.id]);
+    const top = open.reduce((m, i) => Math.max(m, TR[i.tier]), 0) || a.reduce((m, i) => Math.max(m, TR[i.tier]), 0);
+    return { k, a, open, top, stack: a.some((i) => i.stack), kev: open.filter((i) => i.kev).length, nw: open.filter((i) => i.isNew).length, due: open.filter((i) => i.due && (i.due.late || i.due.soon)).length, dev: new Set(open.flatMap((i) => i.inv ? i.inv.c : [])).size };
+  }).sort((x, y) => (y.top - x.top) || (y.stack - x.stack) || (y.open.length - x.open.length) || x.k.localeCompare(y.k));
+  const one = groups.length === 1;
+  return groups.map((G) => {
+    const t = TIERS.find((x) => TR[x.k] === G.top) || TIERS[3];
+    const isOpen = one || OPENG.has(G.k);
+    const tags = [];
+    if (G.kev) tags.push(`<span class="tag kev">KEV ${G.kev}</span>`);
+    if (G.due) tags.push(`<span class="tag late">DUE ${G.due}</span>`);
+    if (G.dev) tags.push(`<span class="tag dev">${G.dev} DEVICES</span>`);
+    if (G.nw) tags.push(`<span class="tag new">NEW ${G.nw}</span>`);
+    if (G.stack) tags.push(`<span class="tag stack">STACK</span>`);
+    const done = G.a.length - G.open.length;
+    const cards = isOpen ? G.a.slice(0, 100).map(card).join("") + (G.a.length > 100 ? `<div class="empty">+${G.a.length - 100} more, narrow with search or filters.</div>` : "") : "";
+    return `<details class="vgrp" data-g="${esc(G.k)}" style="--c:${t.c}"${isOpen ? " open" : ""}><summary><span class="badge" style="--c:${t.c}">${t.n}</span><b>${esc(vlabel(G.k))}</b><span class="hint">${plural(G.open.length, "open alert")}${done ? " &middot; " + done + " done" : ""}</span>${tags.join("")}</summary><div class="vbody">${cards}</div></details>`;
+  }).join("");
+}
 let EDIT = null;
 
 let DONE = J("sw-vuln-done", {}) || {};
@@ -785,8 +822,8 @@ function paintInv(){
 }
 
 /* enrich and load */
-const CURATED = [["Microsoft", "microsoft"], ["Google Chrome", "chrome"], ["Apple", "apple"], ["Mozilla Firefox", "firefox"], ["Adobe", "adobe"], ["Fortinet", "fortinet"], ["WatchGuard", "watchguard"], ["DrayTek", "draytek"], ["Ubiquiti UniFi", "ubiquiti|unifi|ui"], ["SonicWall", "sonicwall"], ["Cisco", "cisco"], ["Palo Alto", "paloaltonetworks|palo alto"], ["Sophos", "sophos"], ["Check Point", "checkpoint|check point"], ["Juniper", "juniper"], ["Citrix", "citrix"], ["Ivanti", "ivanti"], ["VMware", "vmware"], ["Veeam", "veeam"], ["ConnectWise", "connectwise"], ["Kaseya", "kaseya"], ["N-able", "n-able|nable"], ["SolarWinds", "solarwinds"], ["ManageEngine", "manageengine|zohocorp"], ["Atlassian", "atlassian"], ["Oracle Java", "oracle|java"], ["Zyxel", "zyxel"], ["Netgear", "netgear"], ["TP-Link", "tp-link|tplink"], ["HP", "hp|hpe"], ["Dell", "dell"], ["Lenovo", "lenovo"], ["Synology", "synology"], ["QNAP", "qnap"], ["Zoom", "zoom"], ["7-Zip", "7-zip"], ["WinRAR", "rarlab|winrar"]];
-const DEF_STACK = "microsoft, chrome, fortinet, watchguard, draytek, ubiquiti|unifi|ui, sonicwall, citrix, ivanti, cisco, vmware, veeam, connectwise, apple";
+const CURATED = [["Microsoft", "microsoft"], ["Google Chrome", "chrome"], ["Apple", "apple"], ["Mozilla Firefox", "firefox"], ["Adobe", "adobe"], ["Fortinet", "fortinet"], ["WatchGuard", "watchguard"], ["DrayTek", "draytek"], ["Ubiquiti UniFi", "ubiquiti|unifi|ui"], ["SonicWall", "sonicwall"], ["Cisco", "cisco"], ["Palo Alto", "paloaltonetworks|palo alto"], ["Sophos", "sophos"], ["Check Point", "checkpoint|check point"], ["Juniper", "juniper"], ["Citrix", "citrix"], ["Ivanti", "ivanti"], ["VMware", "vmware"], ["Veeam", "veeam"], ["ConnectWise", "connectwise"], ["Kaseya", "kaseya"], ["N-able", "n-able|nable"], ["SolarWinds", "solarwinds"], ["ManageEngine", "manageengine|zohocorp"], ["Atlassian", "atlassian"], ["Oracle Java", "oracle|java"], ["Zyxel", "zyxel"], ["Netgear", "netgear"], ["TP-Link", "tp-link|tplink"], ["HP", "hp|hpe"], ["Dell", "dell"], ["Lenovo", "lenovo"], ["Synology", "synology"], ["QNAP", "qnap"], ["Zoom", "zoom"], ["7-Zip", "7-zip"], ["WinRAR", "rarlab|winrar"], ["TeamViewer", "teamviewer"], ["AnyDesk", "anydesk"], ["ScreenConnect", "screenconnect"]];
+const DEF_STACK = "microsoft, chrome, fortinet, watchguard, draytek, ubiquiti|unifi|ui, sonicwall, citrix, ivanti, cisco, vmware, veeam, connectwise, apple, teamviewer";
 let STK = new Set();
 function watchTerms(){ return Array.from(STK); }
 const aln = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -1046,15 +1083,17 @@ function render(){
   $("fInv").innerHTML = `In inventory<span class="n">${nInv}</span>`;
   $("fInv").hidden = !ENT;
   $("fStack").innerHTML = STK.size ? `My stack<span class="n">${items.filter((i) => i.stack && !DONE[i.id]).length}</span>` : "My stack";
-  const hiddenOn = [F.kev, F.fix, F.done !== "collapse"].filter(Boolean).length;
+  const hiddenOn = [F.kev, F.fix, F.done !== "collapse", !GROUP].filter(Boolean).length;
   $("moreBtnF").textContent = $("moreF").hidden ? "More filters" + (hiddenOn ? " (" + hiddenOn + ")" : "") : "Fewer filters";
   const openAct = items.filter((i) => i.tier === "act" && !DONE[i.id]).length;
   document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
   if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
   const list = filtered();
   $("count").textContent = list.length + " of " + items.length + " shown";
-  $("list").innerHTML = list.length ? list.slice(0, shown).map(card).join("") : `<div class="empty">No alerts match. Tap a tier above to add or remove it from the view.</div>`;
-  $("moreBtn").hidden = list.length <= shown;
+  if (!list.length){ $("list").innerHTML = `<div class="empty">No alerts match. Tap a tier above to add or remove it from the view.</div>`; $("moreBtn").hidden = true; }
+  else if (GROUP){ $("list").innerHTML = renderGroups(list); $("moreBtn").hidden = true; }
+  else { $("list").innerHTML = list.slice(0, shown).map(card).join(""); $("moreBtn").hidden = list.length <= shown; }
+  $("fGroup").classList.toggle("on", GROUP);
   const tk = EDIT && document.getElementById("tk_" + EDIT); if (tk && document.activeElement !== tk && !tk.value) tk.focus();
 }
 
@@ -1482,6 +1521,13 @@ window.addEventListener("hashchange", route);
 /* settings, menus and stack chooser */
 function openSettings(){ $("optsBox").hidden = false; $("optsBox").open = true; try { $("optsBox").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(x){} }
 $("setBtn").addEventListener("click", () => { if ($("optsBox").hidden) openSettings(); else $("optsBox").hidden = true; });
+$("list").addEventListener("toggle", (e) => {
+  const d = e.target; if (!d.classList || !d.classList.contains("vgrp")) return;
+  const k = d.dataset.g;
+  if (d.open){ if (!OPENG.has(k)){ OPENG.add(k); const it = filtered().filter((i) => vkey(i) === k); d.querySelector(".vbody").innerHTML = it.slice(0, 100).map(card).join("") + (it.length > 100 ? `<div class="empty">+${it.length - 100} more, narrow with search or filters.</div>` : ""); } }
+  else OPENG.delete(k);
+}, true);
+$("fGroup").addEventListener("click", () => { GROUP = !GROUP; LS.set("sw-vuln-group", GROUP ? "1" : "0"); render(); });
 $("moreBtnF").addEventListener("click", () => { $("moreF").hidden = !$("moreF").hidden; render(); });
 document.addEventListener("click", (e) => { document.querySelectorAll("details.menu[open]").forEach((m) => { if (!m.contains(e.target) || e.target.closest(".pop button")) m.open = false; }); });
 function openStack(){ $("stQ").value = ""; $("stackSheet").hidden = false; stRender(); }
@@ -1525,6 +1571,7 @@ $("stackSheet").addEventListener("click", (e) => { if (e.target.id === "stackShe
 /* init */
 $("watch").value = LS.get("sw-vuln-watch", DEF_STACK);
 STK = new Set($("watch").value.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean));
+if (!LS.get("sw-vuln-tvadd", "")){ LS.set("sw-vuln-tvadd", "1"); if (!STK.has("teamviewer")){ STK.add("teamviewer"); const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); } }
 stackSum();
 $("mailTo").value = LS.get("sw-vuln-mail", "");
 $("nvdKey").value = LS.get("sw-vuln-nvdkey", "");
