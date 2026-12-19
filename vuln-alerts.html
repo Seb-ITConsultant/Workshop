@@ -118,7 +118,10 @@ details.opts summary{cursor:pointer;font-weight:600}
 .tier.on{outline:3px solid var(--c);outline-offset:-1px;background:color-mix(in srgb, var(--c) 16%, var(--card))}
 .tier.on b::after{content:" \2713";font-size:.7em;vertical-align:middle;color:var(--c)}
 .tiers.sel .tier:not(.on),#tiers.sel .tier:not(.on){opacity:.5}
-#ptTiles{grid-template-columns:repeat(5,minmax(0,1fr))}
+.cvssbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 10px}
+.cvssbar label{font-weight:600;font-size:14px}
+.cvssbar output{font:700 18px "JetBrains Mono",monospace;color:var(--accent);min-width:3.2em}
+.cvssbar input[type=range]{flex:1 1 180px;accent-color:var(--accent);height:32px}
 .tier b{display:block;font-size:26px;line-height:1.1;font-family:"JetBrains Mono",monospace}
 .tier span{font-size:13px;color:var(--mute)}
 @media(max-width:600px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -308,6 +311,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 </div>
 <div class="prog" id="ptProg"></div>
 <div class="tiers" id="ptTiles"></div>
+<div class="cvssbar"><label for="ptMin">Minimum CVSS</label><input type="range" id="ptMin" min="0" max="10" step="0.5"><output id="ptMinOut"></output><span class="hint">Exploited CVEs always show.</span></div>
 <div class="prog" id="ptFiltHint"></div>
 <div class="box"><h3>Updates to deploy</h3><div id="ptKbs"></div></div>
 <div class="box"><h3>Vulnerabilities</h3><div id="ptList"></div></div>
@@ -1299,7 +1303,7 @@ function report(){
 
 /* Patch Tuesday */
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const PT = { rows: [], src: "", id: "", ex: true, crit: true, dis: false, hi: false, loaded: false };
+const PT = { rows: [], src: "", id: "", ex: true, crit: true, dis: false, loaded: false, min: (() => { const v = parseFloat(LS.get("sw-vuln-ptmin", "8")); return isNaN(v) ? 8 : v; })() };
 const SEVR = { Critical: 4, Important: 3, Moderate: 2, Low: 1 };
 function patchTuesday(y, m){ const d = new Date(y, m, 1); return new Date(y, m, 1 + ((2 - d.getDay() + 7) % 7) + 7, 18); }
 function ptMonths(){
@@ -1369,8 +1373,8 @@ async function ptLoad(){
 }
 function ptFiltered(){
   const q = $("ptQ").value.trim().toLowerCase();
-  const anyF = PT.ex || PT.crit || PT.dis || PT.hi;
-  return PT.rows.filter((r) => (!anyF || (PT.ex && r.ex) || (PT.crit && r.sev === "Critical") || (PT.dis && r.pd) || (PT.hi && (r.cvss || 0) >= 8)) && (!q || (r.id + " " + r.title + " " + r.prods.join(" ") + " " + r.kbs.map((k) => k.kb).join(" ")).toLowerCase().includes(q)))
+  const anyF = PT.ex || PT.crit || PT.dis;
+  return PT.rows.filter((r) => (!anyF || (PT.ex && r.ex) || (PT.crit && r.sev === "Critical") || (PT.dis && r.pd)) && (r.ex || !PT.min || (r.cvss || 0) >= PT.min) && (!q || (r.id + " " + r.title + " " + r.prods.join(" ") + " " + r.kbs.map((k) => k.kb).join(" ")).toLowerCase().includes(q)))
     .sort((a, b) => (b.ex - a.ex) || ((SEVR[b.sev] || 0) - (SEVR[a.sev] || 0)) || ((b.cvss || 0) - (a.cvss || 0)));
 }
 const FAM = [[/\.NET Framework/i, ".NET Framework"], [/ASP\.NET Core|\.NET \d|\.NET$|\bNuGet\b|PowerShell \d/i, ".NET and PowerShell"], [/Exchange Server/i, "Exchange Server"], [/SharePoint/i, "SharePoint"], [/SQL Server/i, "SQL Server"], [/Office|Microsoft 365 Apps|\bWord\b|\bExcel\b|Outlook|PowerPoint|Visio|\bProject\b|\bAccess\b|OneNote|Publisher/i, "Office and Microsoft 365 Apps"], [/Visual Studio|\bGit\b|Python|VS Code/i, "Developer tools"], [/\bEdge\b/i, "Edge"], [/Azure|Defender|Intune|Entra/i, "Azure and cloud agents"], [/Dynamics|Business Central/i, "Dynamics"], [/Teams|Skype|Lync/i, "Teams and Skype"], [/Windows Server/i, "Windows Server"], [/Windows (10|11)|Windows App|Remote Desktop client/i, "Windows client"]];
@@ -1399,13 +1403,14 @@ function ptGroups(list, famFn){
 function ptShort(arr, n){ const a = Array.from(arr); return a.slice(0, n).join(", ") + (a.length > n ? " +" + (a.length - n) + " more" : ""); }
 function ptRender(){
   const all = PT.rows;
-  const none = !PT.ex && !PT.crit && !PT.dis && !PT.hi;
+  const none = !PT.ex && !PT.crit && !PT.dis;
   $("ptTiles").classList.toggle("sel", !none);
-  $("ptTiles").innerHTML = [["all", "All CVEs", all.length, "var(--low)", none], ["ex", "Exploited", all.filter((r) => r.ex).length, "var(--act)", PT.ex], ["crit", "Critical", all.filter((r) => r.sev === "Critical").length, "var(--high)", PT.crit], ["hi", "CVSS 8+", all.filter((r) => (r.cvss || 0) >= 8).length, "#7c3aed", PT.hi], ["dis", "Publicly disclosed", all.filter((r) => r.pd).length, "var(--med)", PT.dis]].map(([k, n, v, c, on]) => `<button class="tier${on ? " on" : ""}" data-pt="${k}" style="--c:${c}"><b>${v}</b><span>${n}</span></button>`).join("");
+  $("ptTiles").innerHTML = [["all", "All CVEs", all.length, "var(--low)", none], ["ex", "Exploited", all.filter((r) => r.ex).length, "var(--act)", PT.ex], ["crit", "Critical", all.filter((r) => r.sev === "Critical").length, "var(--high)", PT.crit], ["dis", "Publicly disclosed", all.filter((r) => r.pd).length, "var(--med)", PT.dis]].map(([k, n, v, c, on]) => `<button class="tier${on ? " on" : ""}" data-pt="${k}" style="--c:${c}"><b>${v}</b><span>${n}</span></button>`).join("");
   const rows = ptFiltered();
   const kbs = ptKbs(rows);
-  const fl = [PT.ex && "exploited", PT.crit && "critical", PT.hi && "CVSS 8+", PT.dis && "publicly disclosed"].filter(Boolean);
-  $("ptFiltHint").textContent = fl.length ? "Showing " + rows.length + " CVEs that are " + fl.join(" or ") + ". Tap a box to add or remove it, or All CVEs to clear." : "Showing all " + rows.length + " CVEs.";
+  const fl = [PT.ex && "exploited", PT.crit && "critical", PT.dis && "publicly disclosed"].filter(Boolean);
+  $("ptMin").value = PT.min; $("ptMinOut").textContent = PT.min ? PT.min.toFixed(1) + "+" : "Any";
+  $("ptFiltHint").textContent = "Showing " + rows.length + " of " + PT.rows.length + " CVEs" + (fl.length ? " that are " + fl.join(" or ") : "") + (PT.min ? ", CVSS " + PT.min.toFixed(1) + " or higher" : "") + ".";
   const kbRow = (k) => `<div class="kb"${k.supBy ? ` style="opacity:.6"` : ""}><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.short, 4))}${k.supBy ? `<div class="hint"><b>Superseded by ${esc(k.supBy)}</b> this month, deploy that instead</div>` : ""}${k.sup.size ? `<div class="hint">Replaces ${esc(Array.from(k.sup).slice(0, 3).join(", "))}</div>` : ""}</span><span class="hint">${plural(k.n, "CVE")}${k.sub ? " &middot; " + esc(k.sub) : ""}${k.rs === "Yes" ? " &middot; restart" : ""}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}</span></div>`;
   $("ptKbs").innerHTML = kbs.length ? ptGroups(kbs, (k) => k.fam).map((g) => `<details class="grp"><summary><b>${esc(g.f)}</b><span class="hint">${plural(g.a.length, "update")} &middot; ${plural(new Set(g.a.flatMap((k) => rows.filter((r) => r.kbs.some((x) => x.kb === k.kb)).map((r) => r.id))).size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}</summary>${g.a.slice().sort((x, y) => (!!x.supBy - !!y.supBy)).map(kbRow).join("")}</details>`).join("") : `<div class="kb"><span class="hint" style="grid-column:1/-1">${PT.src === "nvd" ? "KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE." : PT.loaded ? "No updates for this filter." : "Open this tab to load the latest release."}</span></div>`;
   const vRow = (r) => `<div class="pr"><div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><div>${r.ex ? `<span class="tag late">EXPLOITED</span> ` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}</div></div><div><b>${esc(r.title)}</b><div class="hint">${esc(ptShort(Array.from(new Set(r.prods.map(shortProd))), 4))}${r.kbs.length ? " &middot; " + esc(r.kbs.map((k) => k.kb).slice(0, 4).join(", ")) : ""}</div></div><div class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</div></div>`;
@@ -1551,7 +1556,8 @@ $("avList").addEventListener("click", (e) => {
 });
 $("ptMonth").addEventListener("change", ptLoad);
 $("ptQ").addEventListener("input", ptRender);
-$("ptTiles").addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (!b) return; const k = b.dataset.pt; if (k === "all"){ PT.ex = PT.crit = PT.dis = PT.hi = false; } else PT[k] = !PT[k]; ptRender(); });
+$("ptMin").addEventListener("input", () => { PT.min = parseFloat($("ptMin").value) || 0; LS.set("sw-vuln-ptmin", String(PT.min)); ptRender(); });
+$("ptTiles").addEventListener("click", (e) => { const b = e.target.closest("[data-pt]"); if (!b) return; const k = b.dataset.pt; if (k === "all"){ PT.ex = PT.crit = PT.dis = false; } else PT[k] = !PT[k]; ptRender(); });
 $("ptCopy").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothing loaded yet"); return; } copy(ptText(), "Patch Tuesday summary copied"); });
 $("ptMail").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothing loaded yet"); return; } mail("[Patch Tuesday] " + PT.id + ": " + PT.rows.filter((r) => r.ex).length + " exploited, " + PT.rows.filter((r) => r.sev === "Critical").length + " critical", ptText()); });
 window.addEventListener("hashchange", route);
