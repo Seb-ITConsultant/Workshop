@@ -293,11 +293,11 @@ function slimCvrf(doc) {
   const pn = {};
   ((doc.ProductTree || {}).FullProductName || []).forEach((p) => { pn[p.ProductID] = p.Value; });
   return (doc.Vulnerability || []).map((v) => {
-    let sev = "", ex = false, pd = false, impact = "";
+    let sev = "", ex = false, pd = false, impact = "", ml = false;
     const prods = new Set();
     (v.Threats || []).forEach((t) => {
       const val = String((t.Description && t.Description.Value) || "");
-      if (/Exploited:/i.test(val)) { if (/Exploited:\s*Yes/i.test(val)) ex = true; if (/Publicly Disclosed:\s*Yes/i.test(val)) pd = true; }
+      if (/Exploited:/i.test(val)) { if (/Exploited:\s*Yes/i.test(val)) ex = true; if (/Publicly Disclosed:\s*Yes/i.test(val)) pd = true; if (/Exploitation (More Likely|Detected)/i.test(val)) ml = true; }
       else if (SEVR[val]) { if (SEVR[val] > (SEVR[sev] || 0)) sev = val; }
       else if (t.Type === 0 && !impact) impact = val;
       (t.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
@@ -315,7 +315,7 @@ function slimCvrf(doc) {
       (r.ProductID || []).forEach((id) => { if (pn[id]) prods.add(pn[id]); });
     });
     const sc = (v.CVSSScoreSets || []).reduce((m, s) => Math.max(m, s.BaseScore || 0), 0);
-    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, impact, cvss: sc || null, steps: steps(v),
+    return { id: v.CVE, title: (v.Title && v.Title.Value) || "", sev, ex, pd, ml, impact, cvss: sc || null, steps: steps(v),
       linuxOnly: prods.size > 0 && Array.from(prods).every((p) => /Azure Linux|CBL[- ]Mariner/i.test(p)),
       kbs: Array.from(kbs.values()).map((k) => ({ kb: k.kb, url: k.url, prods: Array.from(k.prods).slice(0, 40), sup: Array.from(k.sup).slice(0, 6), sub: k.sub, rs: k.rs })), prods: Array.from(prods).slice(0, 60) };
   });

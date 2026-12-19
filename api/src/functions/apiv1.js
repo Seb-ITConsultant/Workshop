@@ -272,7 +272,10 @@ async function routePatch(req) {
   const d = await getMsrc(month);
   let nm = {}; try { nm = (await loadFeeds()).names || {}; } catch (e) {}
   const text = String(q.get("q") || "").toLowerCase();
-  const rows = d.rows.filter((r) => (q.get("exploited") !== "1" || r.ex) && (q.get("critical") !== "1" || r.sev === "Critical") && (q.get("disclosed") !== "1" || r.pd) && (!text || (r.id + " " + r.title + " " + r.prods.join(" ")).toLowerCase().includes(text)));
+  const LV = ["low", "medium", "high", "act_now"];
+  const ptLvl = (r) => r.ex ? 3 : (r.sev === "Critical" || r.ml || r.pd || (r.cvss || 0) >= 8) ? 2 : (r.sev === "Important" || (r.cvss || 0) >= 6) ? 1 : 0;
+  const minL = Math.max(0, LV.indexOf(String(q.get("min_level") || "low").toLowerCase()));
+  const rows = d.rows.filter((r) => ptLvl(r) >= minL && (q.get("exploited") !== "1" || r.ex) && (q.get("critical") !== "1" || r.sev === "Critical") && (q.get("disclosed") !== "1" || r.pd) && (!text || (r.id + " " + r.title + " " + r.prods.join(" ")).toLowerCase().includes(text)));
   const m = new Map();
   rows.forEach((r) => r.kbs.forEach((k) => {
     if (!m.has(k.kb)) m.set(k.kb, { kb: k.kb, url: k.url, type: k.sub || "", restart_required: k.rs === "Yes", products: new Set(), cves: new Set(), replaces: new Set(), exploited: false, critical: false });
@@ -284,7 +287,7 @@ async function routePatch(req) {
     month, release_date: (() => { const [y, mo] = month.split("-"); return patchTuesday(+y, MON.indexOf(mo)).toISOString().slice(0, 10); })(),
     summary: { cves: d.rows.length, exploited: d.rows.filter((r) => r.ex).length, critical: d.rows.filter((r) => r.sev === "Critical").length, publicly_disclosed: d.rows.filter((r) => r.pd).length, azure_linux_hidden: d.skippedLinux || 0 },
     updates,
-    vulnerabilities: rows.map((r) => ({ cve: r.id, known_name: nm[r.id] || null, title: r.title, severity: r.sev, cvss: r.cvss, exploited: r.ex, publicly_disclosed: r.pd, impact: r.impact, extra_steps: r.steps ? { workarounds: r.steps.wk, mitigations: r.steps.mit, notes: r.steps.faq, other_fixes: r.steps.fix.map((f) => ({ text: f.t, url: f.u })) } : null, family: famMain(r.prods), kbs: r.kbs.map((k) => k.kb), products: Array.from(new Set(r.prods.map(shortProd))), update_guide: "https://msrc.microsoft.com/update-guide/vulnerability/" + r.id }))
+    vulnerabilities: rows.map((r) => ({ cve: r.id, known_name: nm[r.id] || null, level: LV[ptLvl(r)], exploitation_more_likely: !!r.ml, title: r.title, severity: r.sev, cvss: r.cvss, exploited: r.ex, publicly_disclosed: r.pd, impact: r.impact, extra_steps: r.steps ? { workarounds: r.steps.wk, mitigations: r.steps.mit, notes: r.steps.faq, other_fixes: r.steps.fix.map((f) => ({ text: f.t, url: f.u })) } : null, family: famMain(r.prods), kbs: r.kbs.map((k) => k.kb), products: Array.from(new Set(r.prods.map(shortProd))), update_guide: "https://msrc.microsoft.com/update-guide/vulnerability/" + r.id }))
   });
 }
 
