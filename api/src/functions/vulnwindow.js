@@ -208,3 +208,12 @@ app.http("vulnwindow", {
     }
   }
 });
+
+async function getWindow(days, waitMs) {
+  const hit = cache.get(days);
+  if (hit && Date.now() - hit.t < TTL) return hit;
+  const p = getBuild(days);
+  if (hit) return hit;
+  return Promise.race([p, sleep(waitMs || 35000).then(() => null)]);
+}
+module.exports = { getWindow, DAYS_OK };

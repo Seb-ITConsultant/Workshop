@@ -280,6 +280,16 @@ function gz(req, entry) {
   return { jsonBody: entry.data, headers };
 }
 
+async function getMsrc(id) {
+  const hit = msrcCache.get(id);
+  if (hit && Date.now() - hit.t < MSRC_TTL) return hit.data;
+  const doc = JSON.parse(await getText("https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/" + id, "application/json"));
+  const all = slimCvrf(doc);
+  const data = { id, t: Date.now(), skippedLinux: all.filter((r) => r.linuxOnly).length, rows: all.filter((r) => !r.linuxOnly).map((r) => { delete r.linuxOnly; return r; }) };
+  msrcCache.set(id, { t: Date.now(), data });
+  return data;
+}
+
 app.http("msrc", {
   methods: ["GET"],
   authLevel: "anonymous",
@@ -300,3 +310,5 @@ app.http("msrc", {
     }
   }
 });
+
+module.exports = { loadFeeds, getMsrc };
