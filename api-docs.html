@@ -64,7 +64,7 @@ td code{white-space:nowrap}
 <div class="wrap">
 <h1>Vulnerability Alerts API</h1>
 <p class="sub">Use the same rated alerts, vendor advisories, Patch Tuesday data and inventory matching from your own scripts, apps, RMM, PSA or automation. Everything the Vulnerability Alerts page can work out, the API can return as JSON, CSV or ready-to-send text.</p>
-<div class="toc"><a href="#quick">Quick start</a><a href="#auth">Keys</a><a href="#endpoints">Endpoints</a><a href="#examples">Examples</a><a href="#fields">Fields</a><a href="#errors">Errors</a><a href="#notes">Notes</a></div>
+<div class="toc"><a href="#quick">Quick start</a><a href="#auth">Keys</a><a href="#endpoints">Endpoints</a><a href="#examples">Examples</a><a href="#fields">Fields</a><a href="#limits">Rate limits</a><a href="#etag">Version tags</a><a href="#errors">Errors</a><a href="#notes">Notes</a></div>
 
 <h2 id="quick">Quick start</h2>
 <ol class="steps">
@@ -211,9 +211,26 @@ console.log(alert.ticket.subject, alert.ticket.body);</code></pre>
   <li><b>Wrong keys:</b> after 10 failed attempts a minute from one address, further attempts get <code>429</code> for a while.</li>
   <li><b>The website itself:</b> each visitor address can make up to 180 requests a minute to the page's own data endpoints, far more than the page ever uses.</li>
   <li><b>Upstream sources are never hammered:</b> NVD, CISA, Microsoft and the feeds are fetched by the site on its own schedule (every 30 minutes, Microsoft every 6 hours) and cached. Calling the API more often does not make it fetch more, it just returns the same cached data.</li>
-  <li><b>Headers:</b> every response has <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code>; a <code>429</code> also has <code>Retry-After</code>. Responses carry an <code>ETag</code>, so send <code>If-None-Match</code> to get a cheap <code>304</code> when nothing changed.</li>
+  <li><b>Headers:</b> every response has <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code>; a <code>429</code> also has <code>Retry-After</code>. Responses carry a version tag (<code>ETag</code>), so send it back in <code>If-None-Match</code> to get a cheap <code>304</code> when nothing changed. See <a href="#etag">Only download when something changed</a>.</li>
   <li><b>Sensible polling:</b> every 5 to 15 minutes is plenty. Limits are counted per running server instance, so treat them as a guide rather than an exact quota.</li>
 </ul>
+<h2 id="etag">Only download when something changed (version tags)</h2>
+<p>Every successful response carries a version tag in the <code>ETag</code> header, for example <code>"fCA4jmcH/gN2a6yoKoxTNN"</code>. It changes only when the data in that response changes.</p>
+<ol>
+  <li>Save the <code>ETag</code> value from your last response.</li>
+  <li>On the next call, send it back in an <code>If-None-Match</code> header.</li>
+  <li>If nothing has changed you get <code>304 Not Modified</code> with no body, so keep using what you already have. If something has changed you get <code>200</code> with the new data and a new <code>ETag</code>.</li>
+</ol>
+<p>This makes polling cheap and quick. A <code>304</code> still counts towards your rate limit, but it moves almost no data. Tags apply to GET requests only (not <code>inventory-match</code>).</p>
+<h3>PowerShell 7</h3>
+<pre><code>$h = @{ "x-api-key" = "YOUR_KEY" }
+if ($script:etag) { $h["If-None-Match"] = $script:etag }
+$r = Invoke-WebRequest "<span class="base"></span>/api/v1/alerts?rating=act_now" -Headers $h -SkipHttpErrorCheck
+if ($r.StatusCode -eq 304) { "No change" }
+else { $script:etag = $r.Headers["ETag"][0]; $alerts = ($r.Content | ConvertFrom-Json).items; "$($alerts.Count) alerts" }</code></pre>
+<h3>curl</h3>
+<pre><code>curl -s -i -H "x-api-key: $VULN_API_KEY" -H "If-None-Match: $LAST_ETAG" "<span class="base"></span>/api/v1/digest"
+# HTTP/1.1 304 Not Modified  means nothing changed since $LAST_ETAG</code></pre>
 <h2 id="errors">Errors and status codes</h2>
 <div class="scroll"><table>
 <tr><th>Code</th><th>Meaning</th></tr>
