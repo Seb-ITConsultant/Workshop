@@ -1314,7 +1314,7 @@ function report(){
 
 /* Patch Tuesday */
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const PT = { rows: [], src: "", id: "", ex: true, crit: true, dis: false, loaded: false, min: (() => { const v = parseFloat(LS.get("sw-vuln-ptmin", "8")); return isNaN(v) ? 8 : v; })() };
+const PT = { rows: [], src: "", id: "", ex: true, crit: false, dis: false, loaded: false, min: (() => { const v = parseFloat(LS.get("sw-vuln-ptmin", "8")); return isNaN(v) ? 8 : v; })() };
 const SEVR = { Critical: 4, Important: 3, Moderate: 2, Low: 1 };
 function patchTuesday(y, m){ const d = new Date(y, m, 1); return new Date(y, m, 1 + ((2 - d.getDay() + 7) % 7) + 7, 18); }
 function ptMonths(){
