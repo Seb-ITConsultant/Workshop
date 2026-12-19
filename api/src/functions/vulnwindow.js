@@ -3,6 +3,7 @@
 //   Returns 202 { building: true } while a cold build is still running, so the page can poll or fall back.
 // Optional app setting NVD_API_KEY (free from nvd.nist.gov) makes cold builds much faster.
 const { pageGuard } = require("../lib/limit.js");
+const { recordHealth } = require("../lib/store.js");
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 
@@ -159,6 +160,11 @@ async function build(days) {
   const items = Array.from(map.values());
   const ep = await loadEpss(items.map((i) => i.id));
   items.forEach((it) => { it.epss = ep[it.id] || null; });
+  recordHealth([
+    { id: "core-kev", name: "CISA KEV", ok: kevAll.length > 0, error: kevAll.length ? "" : "no data" },
+    { id: "core-nvd", name: "NIST NVD", ok: !!(pub && kq), error: notes.join("; ") },
+    { id: "core-epss", name: "FIRST EPSS", ok: items.length === 0 || Object.keys(ep).length > 0, error: "no scores returned" }
+  ]).catch(() => {});
   return {
     t: Date.now(), days, buildMs: Date.now() - t0, partial: !pub || !kq, notes,
     sources: { kev: kevAll.length, nvd: (pub || []).length + (kq || []).length, epss: Object.keys(ep).length },

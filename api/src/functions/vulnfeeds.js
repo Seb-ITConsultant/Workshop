@@ -3,6 +3,7 @@
 // Optional app setting VULN_FEEDS_EXTRA: extra feeds as "Name|https://url;Name 2|https://url2"
 // No storage needed: results are cached in memory (feeds 30 min, MSRC 6 hours).
 const { pageGuard } = require("../lib/limit.js");
+const { recordHealth, getHealth } = require("../lib/store.js");
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 
@@ -256,6 +257,7 @@ async function loadFeeds() {
   const newsIds = new Set(list.filter((f) => f.news).map((f) => f.id));
   results.forEach((r) => { if (newsIds.has(r.feed.id)) { r.items = r.items.filter((i) => i.cves.length || nickOf(i.title)); r.feed.count = r.items.length; r.feed.news = true; } });
   const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 1200);
+  recordHealth(results.map((r) => ({ id: r.feed.id, name: r.feed.name, ok: r.feed.ok, error: r.feed.error }))).catch(() => {});
   const names = buildNames(items);
   const fresh = { t: Date.now(), feeds: results.map((r) => r.feed), items, names };
   if (results.some((r) => r.feed.ok)) feedCache = fresh;
@@ -331,8 +333,9 @@ app.http("vulnfeeds", {
       const data = await loadFeeds();
       const src = String((req && req.query && req.query.get("src")) || "").toLowerCase();
       const cve = String((req && req.query && req.query.get("cve")) || "").toUpperCase();
-      if (src || cve) return { jsonBody: Object.assign({}, data, { items: data.items.filter((i) => (!src || i.src === src) && (!cve || (i.cves || []).includes(cve))) }), headers: { "Cache-Control": "public, max-age=600" } };
-      return { jsonBody: data, headers: { "Cache-Control": "public, max-age=600" } };
+      if (src || cve) return { jsonBody: Object.assign({}, data, { items: data.items.filter((i) => (!src || i.src === src) && (!cve || (i.cves || []).includes(cve))) }), headers: { "Cache-Control": "private, max-age=300" } };
+      let health = {}; try { health = await getHealth(); } catch (e) {}
+      return { jsonBody: Object.assign({}, data, { health }), headers: { "Cache-Control": "private, max-age=300" } };
     } catch (e) {
       return { status: 502, jsonBody: { error: String(e.message || e) } };
     }

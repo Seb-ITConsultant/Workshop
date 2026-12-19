@@ -103,7 +103,7 @@ details.opts summary{cursor:pointer;font-weight:600}
     <div class="f"><label>API and integrations</label><div class="row"><a class="btn" href="api-docs.html" style="display:inline-flex;align-items:center;text-decoration:none">Connect to the API &rarr;</a></div><span class="hint">Use the vendor alerts, Microsoft Patch Tuesday data, advisories and inventory matching from scripts, RMM, PSA or other apps.</span></div>
     <div class="f"><label>Dealt with notes backup</label>
       <div class="row"><button class="btn" id="expDone">Export</button><button class="btn" id="impDone">Import</button><input type="file" id="impFile" accept=".json" hidden></div>
-      <span class="hint">Move ticket numbers and notes to another device or engineer. Import merges, newest wins.</span></div>
+      <span class="hint" id="syncHint">Dealt with notes are shared through the site when you are signed in. Export keeps a copy; import merges, newest wins.</span></div>
   </div>
 </details>
 
@@ -178,6 +178,8 @@ details.opts summary{cursor:pointer;font-weight:600}
   <div class="lbsteps" id="lbSteps"></div>
 </div>
 <details class="srcs"><summary class="prog" id="prog"></summary><div class="status" id="status"></div></details>
+<div class="health" id="health" hidden></div>
+<div class="health" id="signedOut" hidden>Your sign-in has expired, so live data and shared notes cannot load. <a href="/.auth/login/aad?post_login_redirect_uri=/vuln-alerts.html">Sign in again</a></div>
 <div class="tiers" id="tiers"></div>
 <div class="cvssbar"><label for="lvlMin">Minimum level</label><input type="range" id="lvlMin" min="0" max="3" step="1"><output id="lvlOut" style="font-size:15px;min-width:9em"></output>
 <details class="crit"><summary>What the levels mean</summary><ul>
@@ -333,6 +335,9 @@ details.legend summary{cursor:pointer;font-weight:600}
 .cvl{padding:2px 12px 8px 46px;font-size:13px}
 .cvl div{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;padding:4px 0;border-top:1px dashed var(--line)}
 .cvl div:first-child{border-top:0}
+.health{background:color-mix(in srgb, var(--high) 10%, var(--card));border:1px solid var(--line);border-left:4px solid var(--high);border-radius:12px;padding:10px 14px;margin:0 0 10px;font-size:14px;line-height:1.5}
+.health b{font-weight:700}
+.health button{margin-left:6px}
 .nick{display:inline-block;font-weight:700;font-size:13px;padding:2px 9px;border-radius:999px;background:var(--accent);color:#fff;letter-spacing:.01em}
 [data-theme=dark] .nick{color:#04201b}
 .tag.stp{color:#7c3aed;border-color:#7c3aed}
@@ -518,6 +523,42 @@ let EDIT = null;
 let DONE = J("sw-vuln-done", {}) || {};
 Object.keys(DONE).forEach((k) => { if (typeof DONE[k] === "string") DONE[k] = { t: DONE[k] }; });
 function saveDone(){ JS("sw-vuln-done", DONE); }
+/* shared dealt-with notes (site storage, signed-in users) */
+const SYNC = { on: false, ro: false, user: "", err: "", busy: false };
+async function syncFetch(method, url, body){
+  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
+  const ct = r.headers.get("content-type") || "";
+  if (r.redirected || (r.status === 200 && !/json/.test(ct) && method === "GET")) throw new Error("signed out");
+  if (r.status === 204) return {};
+  const j = /json/.test(ct) ? await r.json() : {};
+  if (r.status === 403 && j.readonly){ j.ro = true; return j; }
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+function syncHint(){
+  const el = $("syncHint"); if (!el) return;
+  el.textContent = SYNC.on ? (SYNC.ro ? "Shared notes are read only for " + SYNC.user + " (not in the VULN_TEAM list)." : "Shared with everyone signed in to the site. You are " + SYNC.user + ". Export keeps a backup copy.") : "Saved in this browser only" + (SYNC.err ? " (shared notes unavailable: " + SYNC.err + ")" : "") + ". Export and import to move them.";
+}
+async function syncLoad(first){
+  if (SYNC.busy || location.protocol === "file:") return;
+  SYNC.busy = true;
+  try {
+    const j = await syncFetch("GET", "/api/vulndone");
+    const srv = j.done || {};
+    SYNC.on = true; SYNC.ro = !!j.ro; SYNC.user = j.user || ""; SYNC.err = "";
+    if (first && !SYNC.ro){
+      const push = Object.keys(DONE).filter((id) => !srv[id]).map((id) => Object.assign({ id }, DONE[id]));
+      if (push.length){ const r = await syncFetch("POST", "/api/vulndone", { items: push }); Object.assign(srv, r.done || {}); }
+    }
+    const before = JSON.stringify(DONE);
+    DONE = srv; saveDone();
+    if (JSON.stringify(DONE) !== before && items.length) render();
+  } catch(e){ SYNC.on = false; SYNC.err = String(e.message || e).slice(0, 80); }
+  SYNC.busy = false; syncHint();
+}
+function syncPut(id){ if (!SYNC.on || SYNC.ro) return; const v = DONE[id]; if (!v) return; syncFetch("POST", "/api/vulndone", Object.assign({ id }, v)).then((j) => { if (j.done && j.done[id]) { DONE[id] = j.done[id]; saveDone(); } }).catch((e) => toast("Could not share " + id + ": " + e.message)); }
+function syncDel(id){ if (!SYNC.on || SYNC.ro) return; syncFetch("DELETE", "/api/vulndone?id=" + encodeURIComponent(id)).catch((e) => toast("Could not update shared notes: " + e.message)); }
+setInterval(() => { if (document.visibilityState === "visible" && SYNC.on) syncLoad(false); }, 60000);
 
 let VSEL = new Set();
 let VMORE = false;
@@ -572,6 +613,7 @@ function setSrc(k, v, note){
 
 async function getJSON(url, headers){
   const r = await fetch(url, { headers: headers || {} });
+  if (url.charAt(0) === "/" && (r.redirected || !/json/.test(r.headers.get("content-type") || ""))){ $("signedOut").hidden = false; throw new Error("signed out"); }
   if (!r.ok) throw new Error("HTTP " + r.status);
   return r.json();
 }
@@ -684,12 +726,26 @@ async function loadFeeds(){
     const j = await getJSON("/api/vulnfeeds");
     ADV = { items: j.items || [], feeds: j.feeds || [], t: j.t || Date.now() };
     NICK = j.names || {};
+    showHealth(j.health || {});
     if (PT.loaded) try { ptRender(); } catch(x){}
     buildAdv();
     const ok = ADV.feeds.filter((f) => f.ok).length;
     setSrc("FEEDS", ok ? "ok" : "err", ok + " of " + ADV.feeds.length + " feeds, " + ADV.items.length + " advisories");
     lbStep("feeds", ok ? "ok" : "err", ADV.items.length + " advisories");
   } catch(e){ setSrc("FEEDS", "err", location.protocol === "file:" ? "needs the website" : "unavailable"); lbStep("feeds", "err", "unavailable"); }
+}
+let HEALTH_HIDE = false;
+function agoL(t){ const h = (Date.now() - t) / 3600000; return h < 48 ? Math.round(h) + " hours ago" : Math.round(h / 24) + " days ago"; }
+function showHealth(h){
+  const now = Date.now();
+  const bad = Object.keys(h).map((k) => Object.assign({ k }, h[k])).filter((x) => x.lastErr && (!x.lastOk || x.lastErr > x.lastOk) && now - (x.lastOk || 0) > DAY);
+  const el = $("health");
+  if (!bad.length || HEALTH_HIDE){ el.hidden = true; return; }
+  bad.sort((a, b) => (b.k.indexOf("core-") === 0) - (a.k.indexOf("core-") === 0));
+  const core = bad.filter((x) => x.k.indexOf("core-") === 0);
+  el.innerHTML = `<b>&#9888; ${plural(bad.length, "source")} ${bad.length === 1 ? "has" : "have"} been failing for over a day</b>${core.length ? " (including " + esc(core.map((x) => x.name).join(", ") + ", so some alerts may be missing") + ")" : ", so news from " + (bad.length === 1 ? "it" : "them") + " may be missing"}: ` + bad.slice(0, 8).map((x) => `<span title="${esc(x.err || "")}">${esc(x.name || x.k)} <span class="hint">(${x.lastOk ? "last worked " + esc(agoL(x.lastOk)) : "not worked yet"})</span></span>`).join(", ") + (bad.length > 8 ? " +" + (bad.length - 8) + " more" : "") + `<button class="chip ghost" id="healthX" style="min-height:0;padding:2px 10px">Hide</button>`;
+  el.hidden = false;
+  $("healthX").onclick = () => { HEALTH_HIDE = true; el.hidden = true; };
 }
 function buildAdv(){
   ADVMAP = new Map();
@@ -991,6 +1047,7 @@ async function load(auto){
   const map = new Map();
   try {
     const feedP = loadFeeds();
+    if (!SYNC.on) syncLoad(true);
     const site = await siteWindow(days);
     let next;
     if (site){
@@ -1141,7 +1198,7 @@ function card(it){
   const dn = DONE[it.id];
   const id = esc(it.id);
   if (dn && F.done === "collapse" && !OPEN.has(it.id) && EDIT !== it.id){
-    return `<article class="card done" style="--c:${t.c}"><div class="top"><span class="badge">${t.n}</span><span class="cve mono">${id}</span>${nickTag(it.id)}<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}</span><span class="hint">${esc(prodName(it))}</span>
+    return `<article class="card done" style="--c:${t.c}"><div class="top"><span class="badge">${t.n}</span><span class="cve mono">${id}</span>${nickTag(it.id)}<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}${dn.by ? " &middot; " + esc(String(dn.by).split("@")[0]) : ""}</span><span class="hint">${esc(prodName(it))}</span>
       <span class="nums"><button class="btn" data-expand="${id}">Expand</button><button class="btn" data-undo="${id}">Undo</button></span></div>${dn.note ? `<div class="dnote">${esc(dn.note)}</div>` : ""}</article>`;
   }
   const tags = [dueTag(it)];
@@ -1151,7 +1208,7 @@ function card(it){
   if (it.stack) tags.push(`<span class="tag stack">STACK</span>`);
   if (it.adv) Array.from(new Set(it.adv.map(shortSrc))).slice(0, 3).forEach((n) => tags.push(`<span class="tag ${/^(NCSC|CISA)$/.test(n) ? "kev" : "stack"}">${esc(n)}</span>`));
   if (it.newKev && it.pub && new Date(it.pub) < new Date(Date.now() - 60 * DAY)) tags.push(`<span class="tag">OLD CVE, NEWLY EXPLOITED</span>`);
-  if (dn) tags.push(`<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}</span>`);
+  if (dn) tags.push(`<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}${dn.by ? " &middot; " + esc(String(dn.by).split("@")[0]) : ""}</span>`);
   const prods = it.prods || [];
   const prod = prods.length ? prods.slice(0, 3).map((p) => title(p.vendor) + " " + title(p.product)).join(", ") + (prods.length > 3 ? " +" + (prods.length - 3) + " more" : "") : prodName(it);
   const ranges = prods.filter((p) => p.ranges.length).slice(0, 8).map((p) => `<li><b>${esc(title(p.vendor) + " " + title(p.product))}:</b> ${esc(p.ranges.join("; "))}</li>`).join("");
@@ -1596,8 +1653,8 @@ function saveDealt(id){
   const prev = DONE[id] || {};
   DONE[id] = { t: prev.t || new Date().toISOString(), tk: tk ? tk.value.trim() : "", note: nt ? nt.value.trim() : "", tier: it ? it.tier : prev.tier, prod: it ? prodName(it) : prev.prod };
   if (prev.t) DONE[id].edited = new Date().toISOString();
-  saveDone(); EDIT = null; OPEN.delete(id);
-  toast(id + " saved as dealt with");
+  saveDone(); syncPut(id); EDIT = null; OPEN.delete(id);
+  toast(id + " saved as dealt with" + (SYNC.on && !SYNC.ro ? " and shared" : ""));
   render();
 }
 $("list").addEventListener("click", (e) => {
@@ -1606,7 +1663,7 @@ $("list").addEventListener("click", (e) => {
   if (d.edit){ EDIT = d.edit; render(); return; }
   if (d.cancel){ EDIT = null; render(); return; }
   if (d.save){ saveDealt(d.save); return; }
-  if (d.undo){ delete DONE[d.undo]; OPEN.delete(d.undo); saveDone(); render(); return; }
+  if (d.undo){ delete DONE[d.undo]; OPEN.delete(d.undo); saveDone(); syncDel(d.undo); render(); return; }
   if (d.expand){ OPEN.has(d.expand) ? OPEN.delete(d.expand) : OPEN.add(d.expand); render(); return; }
   const id = d.mail || d.copy; if (!id) return;
   const it = items.find((i) => i.id === id); if (!it) return;
@@ -1640,6 +1697,7 @@ $("impFile").addEventListener("change", async (e) => {
     const j = JSON.parse(await f.text()); const inc = j.done || j; let n = 0;
     Object.keys(inc).forEach((id) => { let v = inc[id]; if (typeof v === "string") v = { t: v }; if (!v || !v.t) return; const cur = DONE[id]; if (!cur || String(v.edited || v.t) > String(cur.edited || cur.t)){ DONE[id] = v; n++; } });
     saveDone(); render(); toast(plural(n, "entry") + " imported");
+    if (SYNC.on && !SYNC.ro && n) syncFetch("POST", "/api/vulndone", { items: Object.keys(inc).filter((id) => DONE[id]).map((id) => Object.assign({ id }, DONE[id])) }).catch(() => {});
   } catch(x){ toast("Import failed: " + x.message); }
 });
 $("notify").addEventListener("change", async () => {
