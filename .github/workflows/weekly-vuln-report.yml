@@ -1,7 +1,8 @@
 name: Weekly vulnerability report
+# Paused until email sending is set up. To switch on, remove the # from the two schedule lines.
 on:
-  schedule:
-    - cron: "31 7 * * 1"   # Mondays 07:31 UTC (07:31 UK in winter, 08:31 in summer)
+  # schedule:
+  #   - cron: "31 7 * * 1"   # Mondays 07:31 UTC (07:31 UK in winter, 08:31 in summer)
   workflow_dispatch: {}     # "Run workflow" button for a test send
 jobs:
   send:
