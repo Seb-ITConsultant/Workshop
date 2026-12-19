@@ -297,12 +297,24 @@ details.legend summary{cursor:pointer;font-weight:600}
 .box h3{margin:0;padding:12px 14px;font-size:15px;border-bottom:1px solid var(--line)}
 .pr{display:grid;grid-template-columns:minmax(0,150px) minmax(0,1fr) auto;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px;align-items:start}
 .pr:last-child{border-bottom:0}
-@media(max-width:600px){.kb,.pr{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.kb{grid-template-columns:14px minmax(0,1fr)}.kb>span{grid-column:2}.pr{grid-template-columns:minmax(0,1fr)}.cvl{padding-left:36px}}
 .grp{border-bottom:1px solid var(--line)}
 .grp:last-child{border-bottom:0}
 .grp>summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;cursor:pointer;min-height:48px}
 .grp[open]>summary{background:var(--chip)}
 .grp .kb,.grp .pr{padding-left:22px}
+.kbd{border-bottom:1px solid var(--line)}
+.kbd:last-child{border-bottom:0}
+.kbd>summary{list-style:none;cursor:pointer}
+.kbd>summary::-webkit-details-marker{display:none}
+.kbd>summary .kb{border-bottom:0}
+.kbd>summary .kb::before{content:"\25B8";color:var(--muted);margin-right:-4px}
+.kbd[open]>summary .kb::before{content:"\25BE"}
+.kb{grid-template-columns:14px minmax(0,110px) minmax(0,1fr) auto}
+.cvl{padding:2px 12px 8px 46px;font-size:13px}
+.cvl div{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;padding:4px 0;border-top:1px dashed var(--line)}
+.cvl div:first-child{border-top:0}
+.nokb{padding:8px 14px 4px 22px;font-weight:600;font-size:13px;color:var(--muted)}
 </style>
 <div class="ptbar">
   <div class="f"><label for="ptMonth">Release</label><select id="ptMonth"></select></div>
@@ -313,8 +325,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 <div class="tiers" id="ptTiles"></div>
 <div class="cvssbar"><label for="ptMin">Minimum CVSS</label><input type="range" id="ptMin" min="0" max="10" step="0.5"><output id="ptMinOut"></output><span class="hint">Exploited CVEs always show.</span></div>
 <div class="prog" id="ptFiltHint"></div>
-<div class="box"><h3>Updates to deploy</h3><div id="ptKbs"></div></div>
-<div class="box"><h3>Vulnerabilities</h3><div id="ptList"></div></div>
+<div class="box"><h3>By application <span class="hint" style="font-weight:400">: each update with the CVEs it fixes</span></h3><div id="ptKbs"></div></div>
 </div>
 </div>
 
@@ -1411,10 +1422,15 @@ function ptRender(){
   const fl = [PT.ex && "exploited", PT.crit && "critical", PT.dis && "publicly disclosed"].filter(Boolean);
   $("ptMin").value = PT.min; $("ptMinOut").textContent = PT.min ? PT.min.toFixed(1) + "+" : "Any";
   $("ptFiltHint").textContent = "Showing " + rows.length + " of " + PT.rows.length + " CVEs" + (fl.length ? " that are " + fl.join(" or ") : "") + (PT.min ? ", CVSS " + PT.min.toFixed(1) + " or higher" : "") + ".";
-  const kbRow = (k) => `<div class="kb"${k.supBy ? ` style="opacity:.6"` : ""}><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.short, 4))}${k.supBy ? `<div class="hint"><b>Superseded by ${esc(k.supBy)}</b> this month, deploy that instead</div>` : ""}${k.sup.size ? `<div class="hint">Replaces ${esc(Array.from(k.sup).slice(0, 3).join(", "))}</div>` : ""}</span><span class="hint">${plural(k.n, "CVE")}${k.sub ? " &middot; " + esc(k.sub) : ""}${k.rs === "Yes" ? " &middot; restart" : ""}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}</span></div>`;
-  $("ptKbs").innerHTML = kbs.length ? ptGroups(kbs, (k) => k.fam).map((g) => `<details class="grp"><summary><b>${esc(g.f)}</b><span class="hint">${plural(g.a.length, "update")} &middot; ${plural(new Set(g.a.flatMap((k) => rows.filter((r) => r.kbs.some((x) => x.kb === k.kb)).map((r) => r.id))).size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}</summary>${g.a.slice().sort((x, y) => (!!x.supBy - !!y.supBy)).map(kbRow).join("")}</details>`).join("") : `<div class="kb"><span class="hint" style="grid-column:1/-1">${PT.src === "nvd" ? "KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE." : PT.loaded ? "No updates for this filter." : "Open this tab to load the latest release."}</span></div>`;
-  const vRow = (r) => `<div class="pr"><div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><div>${r.ex ? `<span class="tag late">EXPLOITED</span> ` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}</div></div><div><b>${esc(r.title)}</b><div class="hint">${esc(ptShort(Array.from(new Set(r.prods.map(shortProd))), 4))}${r.kbs.length ? " &middot; " + esc(r.kbs.map((k) => k.kb).slice(0, 4).join(", ")) : ""}</div></div><div class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</div></div>`;
-  $("ptList").innerHTML = rows.length ? ptGroups(rows, (r) => famMain(r.prods)).map((g) => `<details class="grp"><summary><b>${esc(g.f)}</b><span class="hint">${plural(g.a.length, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}</summary>${g.a.map(vRow).join("")}</details>`).join("") : `<div class="pr hint">No vulnerabilities for this filter.</div>`;
+  const cvLine = (r) => `<div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a><span>${esc(r.title)}</span><span class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</span>${r.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}</div>`;
+  const kbRow = (k) => `<details class="kbd"><summary><div class="kb"${k.supBy ? ` style="opacity:.6"` : ""}><a class="mono" href="${esc(k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))}" target="_blank" rel="noopener">${esc(k.kb)}</a><span>${esc(ptShort(k.short, 4))}${k.supBy ? `<div class="hint"><b>Superseded by ${esc(k.supBy)}</b> this month, deploy that instead</div>` : ""}${k.sup.size ? `<div class="hint">Replaces ${esc(Array.from(k.sup).slice(0, 3).join(", "))}</div>` : ""}</span><span class="hint">${plural(k.cves.length, "CVE")}${k.sub ? " &middot; " + esc(k.sub) : ""}${k.rs === "Yes" ? " &middot; restart" : ""}${k.ex ? ` <span class="tag late">EXPLOITED</span>` : ""}</span></div></summary><div class="cvl">${k.cves.map(cvLine).join("")}</div></details>`;
+  kbs.forEach((k) => { k.cves = rows.filter((r) => r.kbs.some((x) => x.kb === k.kb)); });
+  const G = new Map(); const gget = (f) => { if (!G.has(f)) G.set(f, { f, kbs: [], loose: [], ids: new Set() }); return G.get(f); };
+  kbs.forEach((k) => { const g = gget(k.fam); g.kbs.push(k); k.cves.forEach((r) => g.ids.add(r.id)); });
+  rows.filter((r) => !r.kbs.length).forEach((r) => { const g = gget(famMain(r.prods)); g.loose.push(r); g.ids.add(r.id); });
+  const grps = Array.from(G.values()).map((g) => { const rs = rows.filter((r) => g.ids.has(r.id)); return Object.assign(g, { ex: rs.some((r) => r.ex), crit: rs.some((r) => r.sev === "Critical") }); }).sort((x, y) => (y.ex - x.ex) || (y.crit - x.crit) || (y.ids.size - x.ids.size));
+  const kbNote = PT.src === "nvd" ? `<div class="kb"><span class="hint" style="grid-column:1/-1">KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE.</span></div>` : "";
+  $("ptKbs").innerHTML = grps.length ? kbNote + grps.map((g) => `<details class="grp"><summary><b>${esc(g.f)}</b><span class="hint">${g.kbs.length ? plural(g.kbs.length, "update") + " &middot; " : ""}${plural(g.ids.size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}</summary>${g.kbs.slice().sort((x, y) => (!!x.supBy - !!y.supBy) || (y.ex - x.ex)).map(kbRow).join("")}${g.loose.length ? `${g.kbs.length || PT.src !== "nvd" ? `<div class="nokb">No KB: fixed by the service, a product update or manual steps</div>` : ""}<div class="cvl" style="padding-left:22px">${g.loose.map(cvLine).join("")}</div>` : ""}</details>`).join("") : `<div class="pr hint">${PT.loaded ? "Nothing matches this filter." : "Open this tab to load the latest release."}</div>`;
 }
 function ptText(){
   const rows = ptFiltered(); const kbs = ptKbs(rows);
