@@ -45,7 +45,7 @@ h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 <div class="wrap">
 <h1>Vulnerability Alerts</h1>
 <p class="sub">Recent CVEs and newly exploited vulnerabilities, rated by real-world risk. Pulled live from CISA KEV, NVD, FIRST EPSS, Microsoft and vendor/NCSC advisory feeds. Your inventory and notes never leave this device.</p>
-<div class="tabs"><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab" id="tabV" title="Vendor, government and news advisories">Advisories</button></div>
+<div class="tabs"><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab" id="tabV" title="Early warnings and news not yet covered by All vendors">News &amp; warnings<span class="tabn" id="tabVn"></span></button></div>
 
 <div id="viewA">
 <style>
@@ -70,7 +70,7 @@ details.opts summary{cursor:pointer;font-weight:600}
   h1{font-size:22px;margin:0 0 8px}
   .sub{display:none}
   .tabs{margin-bottom:10px}
-  .tab{padding:8px 10px;font-size:14px}
+  .tab{padding:8px 8px;font-size:13.5px;white-space:nowrap}.tabs{gap:2px;overflow-x:auto}
   .bar{padding:8px;gap:6px;align-items:center}
   .bar .f label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .bar .grow{order:-1;flex:1 1 100%}
@@ -282,6 +282,10 @@ details.legend summary{cursor:pointer;font-weight:600}
 
 <div id="viewV" hidden>
 <style>
+.avintro{background:color-mix(in srgb, var(--accent) 8%, var(--card));border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:14px;line-height:1.5}
+.avintro b{display:block;margin-bottom:2px}
+.tabn{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--act);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+.tabn:empty{display:none}
 .adv{display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr);gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px}
 .adv:last-child{border-bottom:0}
 .adv a.t{font-weight:600;text-decoration:none}
@@ -290,10 +294,11 @@ details.legend summary{cursor:pointer;font-weight:600}
 .adv .cv button.in{border-color:var(--act);color:var(--act)}
 @media(max-width:600px){.adv{grid-template-columns:minmax(0,1fr)}}
 </style>
+<div class="avintro"><b>Early warnings and news that All vendors does not show yet.</b> Vendor bulletins, NCSC and CISA warnings, and security news from the last 45 days that either have no CVE yet, or mention CVEs that are not in your current All vendors list. Anything already covered there is hidden here (it shows inside that alert under "Advisories mentioning this CVE"). These items are not rated, so read the source before acting.</div>
 <div class="ptbar">
   <div class="f grow"><label for="avQ">Search</label><input id="avQ" type="search" placeholder="Title, CVE, product"></div>
   <button class="chip" id="avGov">NCSC and CISA</button>
-  <button class="chip" id="avHit">Matches my alerts</button>
+  <button class="chip" id="avHit">Show all, including covered</button>
   <button class="chip" id="avCve" hidden>Mentions a CVE</button>
 </div>
 <div class="vrow" id="avSrc"></div>
@@ -1174,6 +1179,7 @@ function card(it){
 }
 
 function render(){
+  avBadge();
   renderTiers();
   renderVendors();
   [["fStack", F.stack], ["fKev", F.kev], ["fFix", F.fix], ["fNew", F.nw], ["fDue", F.due], ["fInv", F.inv], ["fLinux", F.linux]].forEach(([id, on]) => $(id).classList.toggle("on", on));
@@ -1514,7 +1520,17 @@ function ptText(){
   return L.join("\n");
 }
 
-/* advisories view */
+/* news and warnings view */
+function avCovered(a, ids){ return (a.cves || []).length > 0 && a.cves.every((c) => ids.has(c)); }
+function avWhy(a, ids){ if (!(a.cves || []).length) return "No CVE yet"; if (avCovered(a, ids)) return "Covered in All vendors"; return a.cves.some((c) => ids.has(c)) ? "Some CVEs not in All vendors" : "CVE not in All vendors yet"; }
+function avBadge(){
+  try {
+    const ids = new Set(items.map((i) => i.id));
+    const wk = Date.now() - 7 * DAY;
+    const n = ADV.items.filter((a) => !avCovered(a, ids) && (!a.date || new Date(a.date).getTime() >= wk)).length;
+    $("tabVn").textContent = n ? String(n) : ""; $("tabVn").title = n + " early warnings or news items in the last 7 days";
+  } catch(e){}
+}
 function avRender(){
   [["avCve", AV.cve], ["avGov", AV.gov], ["avHit", AV.hit]].forEach(([id, on]) => $(id).classList.toggle("on", on));
   const ids = new Set(items.map((i) => i.id));
@@ -1522,10 +1538,13 @@ function avRender(){
   const shownF = AV.all ? ADV.feeds : good;
   $("avSrc").innerHTML = `<span class="lbl">Sources</span>` + (ADV.feeds.length ? shownF.map((f) => `<button class="chip${AV.src.has(f.id) ? " on" : ""}" data-src="${esc(f.id)}" title="${esc(f.error || "")}">${f.ok ? "" : "&#9888; "}${esc(f.name)}<span class="n">${f.ok ? f.count : "error"}</span></button>`).join("") : `<span class="hint">No feeds loaded</span>`) + (bad.length ? `<button class="chip ghost" data-srcall="1" title="${esc(bad.map((f) => f.name + (f.error ? ": " + f.error : ": nothing in the last 45 days")).join("; "))}">${AV.all ? "Hide quiet sources" : "+" + bad.length + " quiet or unavailable"}</button>` : "") + (AV.src.size ? `<button class="chip ghost" data-src="">Clear</button>` : "");
   const q = $("avQ").value.trim().toLowerCase();
-  const list = ADV.items.filter((a) => (!AV.src.size || AV.src.has(a.src)) && (!AV.cve || (a.cves || []).length) && (!AV.gov || a.gov) && (!AV.hit || (a.cves || []).some((c) => ids.has(c))) && (!q || (a.title + " " + a.summary + " " + (a.cves || []).join(" ") + " " + a.name).toLowerCase().includes(q)));
-  $("avProg").textContent = ADV.t ? list.length + " of " + ADV.items.length + " advisories from the last 45 days. Feeds checked " + new Date(ADV.t).toLocaleString("en-GB") + "." : (location.protocol === "file:" ? "Advisory feeds need the website version (they come from the site API)." : "Advisory feeds not loaded yet.");
-  $("avList").innerHTML = list.length ? list.slice(0, 200).map((a) => `<div class="adv"><div><span class="tag ${a.gov ? "kev" : "stack"}">${esc(shortSrc(a))}</span><div class="hint" style="margin-top:4px">${esc(dLocal(a.date))}</div>${a.sev ? `<span class="tag ${a.sev === "critical" ? "late" : "soon"}">${esc(a.sev.toUpperCase())}</span>` : ""}</div>
-    <div><a class="t" href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="hint">${esc(a.summary)}</div>${(a.cves || []).length ? `<div class="cv">${a.cves.slice(0, 16).map((c) => `<button class="${ids.has(c) ? "in" : ""}" data-cve="${esc(c)}" title="${ids.has(c) ? "Show this alert" : "Not in the current alert window"}">${esc(c)}</button>`).join("")}</div>` : ""}</div></div>`).join("") : `<div class="adv"><span class="hint" style="grid-column:1/-1">No advisories for this filter.</span></div>`;
+  const cov = ADV.items.filter((a) => avCovered(a, ids)).length;
+  $("avHit").innerHTML = `Show all, including covered<span class="n">${cov}</span>`;
+  const list = ADV.items.filter((a) => (!AV.src.size || AV.src.has(a.src)) && (!AV.cve || (a.cves || []).length) && (!AV.gov || a.gov) && (AV.hit || !avCovered(a, ids)) && (!q || (a.title + " " + a.summary + " " + (a.cves || []).join(" ") + " " + a.name).toLowerCase().includes(q)));
+  avBadge();
+  $("avProg").textContent = ADV.t ? "Showing " + list.length + " items" + (AV.hit ? "" : " (" + cov + " already covered in All vendors are hidden)") + ". Feeds checked " + new Date(ADV.t).toLocaleString("en-GB") + "." : (location.protocol === "file:" ? "Advisory feeds need the website version (they come from the site API)." : "Advisory feeds not loaded yet.");
+  $("avList").innerHTML = list.length ? list.slice(0, 200).map((a) => `<div class="adv"><div><span class="tag ${a.gov ? "kev" : "stack"}">${esc(shortSrc(a))}</span><div class="hint" style="margin-top:4px">${esc(dLocal(a.date))}</div>${a.sev ? `<span class="tag ${a.sev === "critical" ? "late" : "soon"}">${esc(a.sev.toUpperCase())}</span>` : ""}<div class="hint" style="margin-top:4px">${esc(avWhy(a, ids))}</div></div>
+    <div>${a.nick ? `<span class="nick">${esc(a.nick)}</span> ` : ""}<a class="t" href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="hint">${esc(a.summary)}</div>${(a.cves || []).length ? `<div class="cv">${a.cves.slice(0, 16).map((c) => `<button class="${ids.has(c) ? "in" : ""}" data-cve="${esc(c)}" title="${ids.has(c) ? "Show this alert" : "Not in the current alert window"}">${esc(c)}</button>`).join("")}</div>` : ""}</div></div>`).join("") : `<div class="adv"><span class="hint" style="grid-column:1/-1">Nothing new here: every recent advisory is already covered in All vendors. Tap "Show all, including covered" to see them.</span></div>`;
 }
 
 /* tabs and routing */
@@ -1538,7 +1557,7 @@ function showTab(v){
 }
 function route(){
   if (location.hash === "#noc"){ if (!NOC.on) nocOpen(); return; }
-  showTab(/^#(patch-tuesday|microsoft)$/.test(location.hash) ? "p" : location.hash === "#advisories" ? "v" : "a");
+  showTab(/^#(patch-tuesday|microsoft)$/.test(location.hash) ? "p" : /^#(advisories|news)$/.test(location.hash) ? "v" : "a");
 }
 
 /* events */
@@ -1629,7 +1648,7 @@ $("notify").addEventListener("change", async () => {
 });
 $("autoRef").addEventListener("change", () => LS.set("sw-vuln-auto", $("autoRef").checked ? "1" : ""));
 $("tabA").addEventListener("click", () => { history.replaceState(null, "", location.pathname); showTab("a"); });
-$("tabV").addEventListener("click", () => { history.replaceState(null, "", "#advisories"); showTab("v"); });
+$("tabV").addEventListener("click", () => { history.replaceState(null, "", "#news"); showTab("v"); });
 $("tabP").addEventListener("click", () => { history.replaceState(null, "", "#microsoft"); showTab("p"); });
 $("avQ").addEventListener("input", avRender);
 $("avCve").addEventListener("click", () => { AV.cve = !AV.cve; avRender(); });
