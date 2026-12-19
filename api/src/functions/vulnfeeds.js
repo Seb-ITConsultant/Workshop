@@ -2,6 +2,7 @@
 // GET /api/msrc?id=2026-Dec -> Microsoft Patch Tuesday (MSRC CVRF) slimmed to one row per CVE, with KB numbers
 // Optional app setting VULN_FEEDS_EXTRA: extra feeds as "Name|https://url;Name 2|https://url2"
 // No storage needed: results are cached in memory (feeds 30 min, MSRC 6 hours).
+const { pageGuard } = require("../lib/limit.js");
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 
@@ -325,6 +326,7 @@ app.http("vulnfeeds", {
   methods: ["GET"],
   authLevel: "anonymous",
   handler: async (req) => {
+    { const g = pageGuard(req); if (g) return g; }
     try {
       const data = await loadFeeds();
       const src = String((req && req.query && req.query.get("src")) || "").toLowerCase();
@@ -361,6 +363,7 @@ app.http("msrc", {
   methods: ["GET"],
   authLevel: "anonymous",
   handler: async (req) => {
+    { const g = pageGuard(req); if (g) return g; }
     const id = String(req.query.get("id") || "");
     if (!/^\d{4}-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)$/.test(id)) return { status: 400, jsonBody: { error: "id must look like 2026-Dec" } };
     const hit = msrcCache.get(id);

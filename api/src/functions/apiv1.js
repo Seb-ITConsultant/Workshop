@@ -2,6 +2,8 @@
 // Auth: header "x-api-key: <key>" (or "Authorization: Bearer <key>", or ?key=). Keys come from the VULN_API_KEYS app setting (comma separated).
 // Browser access from other sites: list allowed origins in VULN_API_ORIGINS (comma separated, or *).
 // Endpoints: GET status, alerts, alerts/{CVE}, digest, advisories, patch-tuesday; POST inventory-match. Full docs: /api-docs.html
+const LIM = require("../lib/limit.js");
+const crypto2 = require("crypto");
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 const crypto = require("crypto");
@@ -24,15 +26,21 @@ function corsHeaders(req) {
   if (allowed.includes("*") || allowed.includes(origin)) return { "Access-Control-Allow-Origin": allowed.includes("*") ? "*" : origin, "Access-Control-Allow-Headers": "x-api-key, authorization, content-type", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Max-Age": "86400", Vary: "Origin" };
   return {};
 }
+const RLH = new WeakMap();
 function send(req, status, body, extra) {
-  const headers = Object.assign({ "Cache-Control": "no-store", "X-API-Version": VERSION }, corsHeaders(req), extra || {});
+  const headers = Object.assign({ "Cache-Control": "private, max-age=60", "X-API-Version": VERSION }, RLH.get(req) || {}, corsHeaders(req), extra || {});
+  if (status === 200 && req.method === "GET") {
+    const etag = "\"" + require("crypto").createHash("sha1").update(typeof body === "string" ? body : JSON.stringify(body)).digest("base64").slice(0, 22) + "\"";
+    headers.ETag = etag;
+    if ((req.headers.get("if-none-match") || "") === etag) return { status: 304, headers };
+  }
   if (typeof body === "string") { headers["Content-Type"] = headers["Content-Type"] || "text/plain; charset=utf-8"; return { status, body, headers }; }
   const json = JSON.stringify(body);
   headers["Content-Type"] = "application/json; charset=utf-8";
   if (json.length > 20000 && /gzip/.test(req.headers.get("accept-encoding") || "")) { headers["Content-Encoding"] = "gzip"; return { status, body: zlib.gzipSync(json), headers }; }
   return { status, body: json, headers };
 }
-const err = (req, status, code, message) => send(req, status, { error: { code, message } });
+const err = (req, status, code, message, extra) => send(req, status, { error: { code, message } }, extra);
 const list = (v) => String(v || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 const aln = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 const title = (s) => String(s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -329,7 +337,17 @@ app.http("apiv1", {
     const k = keys();
     if (!k.length) return err(req, 503, "api_disabled", "The API is not enabled yet. Add an app setting VULN_API_KEYS with one or more keys.");
     const given = req.headers.get("x-api-key") || (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "") || req.query.get("key") || "";
-    if (!given || !k.some((x) => safeEq(x, given))) return err(req, 401, "unauthorised", "Missing or invalid API key. Send it in the x-api-key header.");
+    if (!given || !k.some((x) => safeEq(x, given))) {
+      const bad = LIM.take("bad:" + LIM.clientIp(req), 10, 10, 1);
+      if (!bad.ok) return err(req, 429, "too_many_attempts", "Too many invalid key attempts. Try again in " + bad.retry + " seconds.", LIM.headers(bad));
+      return err(req, 401, "unauthorised", "Missing or invalid API key. Send it in the x-api-key header.");
+    }
+    const keyId = crypto2.createHash("sha256").update(given).digest("hex").slice(0, 16);
+    const perMin = Math.max(1, parseInt(process.env.VULN_API_RATE || "60", 10) || 60);
+    const pathCost = String(req.params.path || "").startsWith("inventory-match") ? 10 : 1;
+    const rl = LIM.take("key:" + keyId, Math.max(10, Math.round(perMin / 2)), perMin, pathCost);
+    if (!rl.ok) return err(req, 429, "rate_limited", "Rate limit reached (" + perMin + " requests a minute per key). Data only changes every 30 minutes, so poll every 5 to 15 minutes. Retry in " + rl.retry + " seconds.", LIM.headers(rl));
+    RLH.set(req, LIM.headers(rl));
     const path = String(req.params.path || "").split("/").filter(Boolean);
     try {
       switch (path[0] || "status") {

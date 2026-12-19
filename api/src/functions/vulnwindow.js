@@ -2,6 +2,7 @@
 //   NVD (new CVEs + newly exploited) merged with CISA KEV and FIRST EPSS, cached in memory for 30 minutes.
 //   Returns 202 { building: true } while a cold build is still running, so the page can poll or fall back.
 // Optional app setting NVD_API_KEY (free from nvd.nist.gov) makes cold builds much faster.
+const { pageGuard } = require("../lib/limit.js");
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 
@@ -192,6 +193,7 @@ app.http("vulnwindow", {
   methods: ["GET"],
   authLevel: "anonymous",
   handler: async (req) => {
+    { const g = pageGuard(req); if (g) return g; }
     const days = parseInt(req.query.get("days") || "7", 10);
     if (!DAYS_OK.includes(days)) return { status: 400, jsonBody: { error: "days must be one of " + DAYS_OK.join(", ") } };
     const hit = cache.get(days);

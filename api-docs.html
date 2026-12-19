@@ -204,6 +204,16 @@ console.log(alert.ticket.subject, alert.ticket.body);</code></pre>
 </table></div>
 <p><b>Rating rules:</b> ACT NOW = on CISA KEV, or CVSS 9+ with EPSS 50%+. HIGH = CVSS 7+ or EPSS 10%+, or mentioned by NCSC or CISA. MEDIUM = CVSS 4+ or EPSS 1%+. LOW = the rest.</p>
 
+<h2 id="limits">Rate limits</h2>
+<p>The API is protected so that a misbehaving script cannot slow down or break the website.</p>
+<ul>
+  <li><b>Per key:</b> 60 requests a minute, with short bursts of up to 30 allowed. <code>inventory-match</code> counts as 10 requests. Change the rate with the <code>VULN_API_RATE</code> app setting (requests a minute).</li>
+  <li><b>Wrong keys:</b> after 10 failed attempts a minute from one address, further attempts get <code>429</code> for a while.</li>
+  <li><b>The website itself:</b> each visitor address can make up to 180 requests a minute to the page's own data endpoints, far more than the page ever uses.</li>
+  <li><b>Upstream sources are never hammered:</b> NVD, CISA, Microsoft and the feeds are fetched by the site on its own schedule (every 30 minutes, Microsoft every 6 hours) and cached. Calling the API more often does not make it fetch more, it just returns the same cached data.</li>
+  <li><b>Headers:</b> every response has <code>X-RateLimit-Limit</code> and <code>X-RateLimit-Remaining</code>; a <code>429</code> also has <code>Retry-After</code>. Responses carry an <code>ETag</code>, so send <code>If-None-Match</code> to get a cheap <code>304</code> when nothing changed.</li>
+  <li><b>Sensible polling:</b> every 5 to 15 minutes is plenty. Limits are counted per running server instance, so treat them as a guide rather than an exact quota.</li>
+</ul>
 <h2 id="errors">Errors and status codes</h2>
 <div class="scroll"><table>
 <tr><th>Code</th><th>Meaning</th></tr>
@@ -211,7 +221,9 @@ console.log(alert.ticket.subject, alert.ticket.body);</code></pre>
 <tr><td><code>202</code></td><td>The data is being rebuilt (usually after a deploy). Wait for the <code>Retry-After</code> seconds and try again.</td></tr>
 <tr><td><code>400</code></td><td>A parameter is wrong; the message says which.</td></tr>
 <tr><td><code>401</code></td><td>Missing or wrong API key.</td></tr>
+<tr><td><code>304</code></td><td>Not modified: you sent <code>If-None-Match</code> with the last <code>ETag</code> and nothing has changed.</td></tr>
 <tr><td><code>404</code></td><td>Unknown endpoint, or the CVE is not in the last 30 days.</td></tr>
+<tr><td><code>429</code></td><td>Rate limit reached. Wait for the <code>Retry-After</code> seconds.</td></tr>
 <tr><td><code>502</code></td><td>An upstream source (NVD, Microsoft and so on) failed. Try again shortly.</td></tr>
 <tr><td><code>503</code></td><td>The API is switched off because <code>VULN_API_KEYS</code> is empty.</td></tr>
 </table></div>
