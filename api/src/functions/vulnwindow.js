@@ -3,6 +3,7 @@
 //   Returns 202 { building: true } while a cold build is still running, so the page can poll or fall back.
 // Optional app setting NVD_API_KEY (free from nvd.nist.gov) makes cold builds much faster.
 const { app } = require("@azure/functions");
+const zlib = require("zlib");
 
 const DAYS_OK = [1, 3, 7, 14, 30];
 const TTL = 30 * 60000;
@@ -54,7 +55,7 @@ function pickCvss(m) {
     const arr = m[k]; if (!arr || !arr.length) continue;
     const pri = arr.find((x) => x.type === "Primary") || arr[0];
     const d = pri.cvssData || {};
-    return { s: d.baseScore, sev: d.baseSeverity || pri.baseSeverity || "", v: d.vectorString || "", ver: names[k] };
+    return { s: d.baseScore, sev: d.baseSeverity || pri.baseSeverity || "", v: String(d.vectorString || "").replace(/\/[A-Z]+:X(?=\/|$)/g, ""), ver: names[k] };
   }
   return null;
 }
@@ -76,10 +77,10 @@ function parseCpes(cfgs) {
     else if (raw.ei) r += "up to and including " + raw.ei;
     else if (raw.v) r += "version " + raw.v;
     r = r.trim();
-    if (e.raw.length < 25) e.raw.push(raw);
+    if (e.raw.length < 12) e.raw.push(raw);
     if (r && e.ranges.length < 6 && !e.ranges.includes(r)) e.ranges.push(r);
   })));
-  return Array.from(prods.values()).slice(0, 30);
+  return Array.from(prods.values()).slice(0, 20);
 }
 
 function fromNvd(v) {
@@ -88,8 +89,8 @@ function fromNvd(v) {
   const prods = parseCpes(c.configurations);
   return {
     id: c.id, pub: c.published, status: c.vulnStatus || "",
-    desc: desc.slice(0, 1500), cvss: pickCvss(c.metrics), prods,
-    refs: (c.references || []).slice(0, 16).map((r) => ({ url: r.url, tags: r.tags || [] })),
+    desc: desc.slice(0, 900), cvss: pickCvss(c.metrics), prods,
+    refs: (c.references || []).filter((r) => (r.tags || []).length).concat((c.references || []).filter((r) => !(r.tags || []).length)).slice(0, 8).map((r) => ({ url: r.url, tags: r.tags || [] })),
     cwe: ((c.weaknesses || []).flatMap((w) => (w.description || []).map((d) => d.value)).filter((x) => /^CWE-\d+/.test(x)))[0] || "",
     vendor: prods[0] ? prods[0].vendor : "", product: prods[0] ? prods[0].product : "",
     kev: c.cisaExploitAdd ? { added: c.cisaExploitAdd, due: c.cisaActionDue, action: c.cisaRequiredAction, name: c.cisaVulnerabilityName } : null
@@ -175,6 +176,18 @@ function getBuild(days) {
   return inflight.get(days);
 }
 
+const cacheGz = new Map();
+function send(req, data, status, cacheCtl, key) {
+  const headers = { "Content-Type": "application/json", "Cache-Control": cacheCtl, Vary: "Accept-Encoding" };
+  if (/gzip/.test(req.headers.get("accept-encoding") || "")) {
+    let gz = key && cacheGz.get(key);
+    if (!gz || gz.t !== data.t) { gz = { t: data.t, buf: zlib.gzipSync(JSON.stringify(data)) }; if (key) cacheGz.set(key, gz); }
+    headers["Content-Encoding"] = "gzip";
+    return { status: status || 200, body: gz.buf, headers };
+  }
+  return { status: status || 200, jsonBody: data, headers };
+}
+
 app.http("vulnwindow", {
   methods: ["GET"],
   authLevel: "anonymous",
@@ -183,12 +196,12 @@ app.http("vulnwindow", {
     if (!DAYS_OK.includes(days)) return { status: 400, jsonBody: { error: "days must be one of " + DAYS_OK.join(", ") } };
     const hit = cache.get(days);
     const fresh = hit && Date.now() - hit.t < TTL;
-    if (fresh) return { jsonBody: hit, headers: { "Cache-Control": "public, max-age=300" } };
+    if (fresh) return send(req, hit, 200, "public, max-age=300", days);
     const p = getBuild(days);
-    if (hit) return { jsonBody: Object.assign({}, hit, { stale: true }), headers: { "Cache-Control": "no-store" } };
+    if (hit) return send(req, hit, 200, "no-store", days);
     try {
       const d = await Promise.race([p, sleep(WAIT_MS).then(() => null)]);
-      if (d) return { jsonBody: d, headers: { "Cache-Control": "public, max-age=300" } };
+      if (d) return send(req, d, 200, "public, max-age=300", days);
       return { status: 202, jsonBody: { building: true }, headers: { "Cache-Control": "no-store" } };
     } catch (e) {
       return { status: 502, jsonBody: { error: String(e.message || e) } };

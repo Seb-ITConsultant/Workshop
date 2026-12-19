@@ -25,7 +25,8 @@ function extraFeeds() {
 }
 
 const ENT = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " " };
-function clean(s) {
+function clean(s) { return decode(decode(s)); }
+function decode(s) {
   return String(s || "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<[^>]+>/g, " ")
@@ -59,8 +60,11 @@ function parseFeed(xml, feed) {
     const d = new Date(raw);
     const text = title + " " + summary + " " + b;
     const cves = Array.from(new Set((text.match(/CVE-\d{4}-\d{4,7}/gi) || []).map((c) => c.toUpperCase()))).slice(0, 40);
-    const sev = /\bcritical\b/i.test(title + " " + summary) ? "critical" : /\bhigh\b/i.test(title + " " + summary) ? "high" : "";
-    return { src: feed.id, name: feed.name, gov: !!feed.gov, vendor: feed.vendor || "", title: title.slice(0, 300), link: link(b).slice(0, 500), date: isNaN(d) ? "" : d.toISOString(), summary: summary.slice(0, 400), cves, sev };
+    const sevText = (title + " " + summary).replace(/critical infrastructure|critical manufacturing|critical sectors?/gi, "");
+    const sev = /severity:\s*critical|\bcritical\b/i.test(sevText) ? "critical" : /severity:\s*high|\bhigh\b/i.test(sevText) ? "high" : "";
+    const lnk = link(b).slice(0, 500);
+    const ics = feed.id === "cisa" && /ics-(medical-)?advisories/i.test(lnk);
+    return { src: ics ? "cisaics" : feed.id, name: ics ? "CISA ICS" : feed.name, gov: !!feed.gov && !ics, vendor: feed.vendor || "", title: title.slice(0, 300), link: lnk, date: isNaN(d) ? "" : d.toISOString(), summary: summary.slice(0, 400), cves, sev };
   }).filter((x) => x.title && (!x.date || new Date(x.date).getTime() >= cutoff));
 }
 
