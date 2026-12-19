@@ -266,6 +266,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 .dform .row{grid-column:1/-1}
 @media(max-width:600px){.dform{grid-template-columns:minmax(0,1fr)}}
 .more{margin:14px auto;display:block}
+[hidden]{display:none !important}
 .empty{padding:30px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:12px}
 .legend{font-size:12px;color:var(--mute);margin-top:18px;line-height:1.6}
 </style>
@@ -518,9 +519,9 @@ let DONE = J("sw-vuln-done", {}) || {};
 Object.keys(DONE).forEach((k) => { if (typeof DONE[k] === "string") DONE[k] = { t: DONE[k] }; });
 function saveDone(){ JS("sw-vuln-done", DONE); }
 
-let VSEL = new Set(J("sw-vuln-vendors", []));
+let VSEL = new Set();
 let VMORE = false;
-function saveV(){ JS("sw-vuln-vendors", Array.from(VSEL)); }
+function saveV(){}
 
 /* new since last visit */
 const SEEN = J("sw-vuln-seen", null);
@@ -1200,7 +1201,7 @@ function render(){
   document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
   if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
   const list = filtered();
-  $("count").textContent = list.length + " of " + items.length + " shown";
+  $("count").innerHTML = esc(list.length + " of " + items.filter(vis).length + " shown") + (VSEL.size ? ` &middot; vendors: ${esc(Array.from(VSEL).map(title).join(", "))} <button class="chip ghost" data-vclear2="1" style="padding:2px 10px;min-height:0">Clear</button>` : "");
   if (!list.length){ $("list").innerHTML = `<div class="empty">No alerts match. Tap a tier above to add or remove it from the view.</div>`; $("moreBtn").hidden = true; }
   else if (GROUP){ $("list").innerHTML = renderGroups(list); $("moreBtn").hidden = true; }
   else { $("list").innerHTML = list.slice(0, shown).map(card).join(""); $("moreBtn").hidden = list.length <= shown; }
@@ -1566,6 +1567,7 @@ function route(){
 $("loadBtn").addEventListener("click", () => load(false));
 $("q").addEventListener("input", () => { shown = PAGE; render(); });
 $("sort").addEventListener("change", render);
+$("count").addEventListener("click", (e) => { if (e.target.closest("[data-vclear2]")){ VSEL.clear(); shown = PAGE; render(); } });
 $("moreBtn").addEventListener("click", () => { shown += PAGE; render(); });
 try { new IntersectionObserver((en) => { if (en.some((e) => e.isIntersecting) && !$("moreBtn").hidden){ shown += PAGE; render(); } }, { rootMargin: "600px" }).observe($("moreBtn")); } catch(e){}
 $("lvlMin").addEventListener("input", () => { const v = parseInt($("lvlMin").value, 10) || 0; F.tiers = new Set(v ? LVL.slice(v) : []); shown = PAGE; render(); });
