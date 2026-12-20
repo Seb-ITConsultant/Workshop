@@ -224,6 +224,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 .vgrp>summary::after{content:"\25BE";margin-left:auto;color:var(--mute)}
 .vgrp[open]>summary::after{content:"\25B4"}
 .vgrp>summary b{font-size:16px}
+.vquiet{flex-basis:100%;margin-top:4px}
 .ghead{font-size:13px;font-weight:600;color:var(--mute);margin:4px 2px -4px}
 .ogrp{border:1px dashed var(--line);border-radius:10px}
 .ogrp>summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;cursor:pointer;min-height:48px;list-style:none}
@@ -1103,10 +1104,14 @@ function entryVendor(entry, v){ const va = aln(v); return aliases(entry).some((a
 function labelOf(entry){ const c = CURATED.find((x) => x[1] === entry); return c ? c[0] : title(aliases(entry)[0]); }
 function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); }
 function stackSum(){ $("stackSum").textContent = STK.size ? Array.from(STK).map(labelOf).join(", ") : "Nothing selected yet."; }
-function vcanon(v){ const c = v.replace(/,?\s+(networks|inc\.?|incorporated|corporation|corp\.?|ltd\.?|limited|llc|software|systems|technologies|technology|co\.?)$/g, "").trim(); return c || v; }
+function vstrip(v){ const c = v.replace(/,?\s+(networks|inc\.?|incorporated|corporation|corp\.?|ltd\.?|limited|llc|software|systems|technologies|technology|co\.?|project|projects|foundation)$/g, "").trim(); return c || v; }
+const VC = new Map();
+function vcanonPrep(){ VC.clear(); items.forEach((it) => (it.prods || []).map((p) => p.vendor).concat([it.vendor, it.kvendor]).forEach((x) => { const c = vstrip(vname(x)); const k = aln(c).replace(/proj$/, ""); if (!k) return; const prev = VC.get(k); if (!prev || (!prev.includes(" ") && c.includes(" "))) VC.set(k, c); })); }
+function vcanon(v){ const c = vstrip(v); return VC.get(aln(c).replace(/proj$/, "")) || c; }
 function vname(v){ return String(v || "").toLowerCase().replace(/_/g, " ").trim(); }
 function enrich(){
   const t = watchTerms();
+  vcanonPrep();
   items.forEach((it) => {
     const names = (it.prods || []).map((p) => p.vendor + " " + p.product).concat([it.vendor, it.product, it.kvendor || "", it.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
     const d = (it.desc || "").toLowerCase();
@@ -1286,7 +1291,12 @@ function renderVendors(){
   else if (!mineOnly && list.length > VCAP && !q) h += `<button class="chip ghost" data-vmore="1">${VMORE ? (terms.length ? "Just my stack" : "Show fewer") : "+" + (list.length - VCAP) + " more"}</button>`;
   else if (VMORE && terms.length && !q) h += `<button class="chip ghost" data-vmore="1">Just my stack</button>`;
   if (VSEL.size) h += `<button class="chip ghost" data-vclear="1">Clear vendors</button>`;
-  if (terms.length) h += `<button class="chip ghost" data-vstack="1">Show my stack</button>`;
+  if (terms.length && !mineOnly) h += `<button class="chip ghost" data-vstack="1">Filter to my stack</button>`;
+  if (terms.length && !q){
+    const all = new Set(Array.from(cnt.keys()));
+    const quiet = terms.filter((t) => !Array.from(all).some((v) => entryVendor(t, v))).map(labelOf);
+    if (quiet.length) h += `<div class="vquiet hint">Nothing in this view for: ${esc(quiet.join(", "))}.</div>`;
+  }
   $("vendors").innerHTML = h || `<span class="hint">No vendors in this view</span>`;
 }
 
