@@ -66,15 +66,11 @@ ${early.length ? `<h3 style="margin:22px 0 6px;font-size:16px">News and early wa
   return { subject, html, text };
 }
 
-async function sendMail(rep) {
-  const conn = process.env.ACS_CONNECTION, from = process.env.VULN_MAIL_FROM;
-  const to = String(process.env.VULN_REPORT_TO || "").split(/[,;\s]+/).filter((x) => /@/.test(x));
-  if (!conn || !from || !to.length) throw new Error("Set ACS_CONNECTION, VULN_MAIL_FROM and VULN_REPORT_TO in the app settings");
-  const { EmailClient } = require("@azure/communication-email");
-  const client = new EmailClient(conn);
-  const poller = await client.beginSend({ senderAddress: from, recipients: { to: to.map((address) => ({ address })) }, content: { subject: rep.subject, html: rep.html, plainText: rep.text } });
-  const res = await poller.pollUntilDone();
-  return { status: res.status, id: res.id, to };
+async function sendReport(rep) {
+  const { recipients, sendMail } = require("../lib/mail.js");
+  const to = recipients("VULN_REPORT_TO", "VULN_ALERT_TO");
+  const id = await sendMail(to, rep.subject, rep.html, rep.text);
+  return { id, to };
 }
 
 app.http("vulnreport", {
@@ -93,7 +89,7 @@ app.http("vulnreport", {
     try {
       const rep = await buildReport(site);
       if (req.method === "GET") return { body: rep.html, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } };
-      const r = await sendMail(rep);
+      const r = await sendReport(rep);
       return { jsonBody: Object.assign({ sent: true, subject: rep.subject }, r) };
     } catch (e) {
       return { status: 502, jsonBody: { error: String(e.message || e).slice(0, 300) } };

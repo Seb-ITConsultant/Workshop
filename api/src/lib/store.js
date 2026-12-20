@@ -60,4 +60,26 @@ async function getHealth() {
   }
   return healthMem;
 }
-module.exports = { listDone, putDone, delDone, recordHealth, getHealth };
+// Email alert log (one row per CVE emailed) and settings
+let sentCache = null;
+async function listSent() {
+  if (sentCache && Date.now() - sentCache.t < 15000) return sentCache.data;
+  const t = await table("vulnsent");
+  const out = {};
+  for await (const e of t.listEntities({ queryOptions: { filter: "PartitionKey eq 'sent'" } })) { try { out[e.rowKey] = JSON.parse(e.data); } catch (x) {} }
+  sentCache = { t: Date.now(), data: out };
+  return out;
+}
+async function putSent(id, rec) {
+  const t = await table("vulnsent");
+  await t.upsertEntity({ partitionKey: "sent", rowKey: rk(id), data: JSON.stringify(rec) }, "Replace");
+  sentCache = null;
+}
+async function getCfg(name, def) {
+  try { const t = await table("vulncfg"); return JSON.parse((await t.getEntity("cfg", rk(name))).data); } catch (e) { return def; }
+}
+async function putCfg(name, val) {
+  const t = await table("vulncfg");
+  await t.upsertEntity({ partitionKey: "cfg", rowKey: rk(name), data: JSON.stringify(val) }, "Replace");
+}
+module.exports = { listDone, putDone, delDone, recordHealth, getHealth, listSent, putSent, getCfg, putCfg };

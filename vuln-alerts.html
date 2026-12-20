@@ -100,6 +100,9 @@ details.opts summary{cursor:pointer;font-weight:600}
     <div class="f"><label>Auto-refresh and alerts</label>
       <label class="ck"><input type="checkbox" id="autoRef"> Auto-refresh every 60 minutes while open</label>
       <label class="ck"><input type="checkbox" id="notify"> Desktop notification for new ACT NOW alerts in my stack</label></div>
+    <div class="f"><label>Email alerts for new ACT NOW</label>
+      <div class="row"><button class="chip" id="eaOn">Email alerts</button><button class="chip" id="eaStack">Only my stack</button><button class="btn" id="eaTest">Send test email</button></div>
+      <span class="hint" id="eaHint">Checking...</span></div>
     <div class="f"><label>API and integrations</label><div class="row"><a class="btn" href="api-docs.html" style="display:inline-flex;align-items:center;text-decoration:none">Connect to the API &rarr;</a></div><span class="hint">Use the vendor alerts, Microsoft Patch Tuesday data, advisories and inventory matching from scripts, RMM, PSA or other apps.</span></div>
     <div class="f"><label>Dealt with notes backup</label>
       <div class="row"><button class="btn" id="expDone">Export</button><button class="btn" id="impDone">Import</button><input type="file" id="impFile" accept=".json" hidden></div>
@@ -524,6 +527,7 @@ let DONE = J("sw-vuln-done", {}) || {};
 Object.keys(DONE).forEach((k) => { if (typeof DONE[k] === "string") DONE[k] = { t: DONE[k] }; });
 function saveDone(){ JS("sw-vuln-done", DONE); }
 /* shared dealt-with notes (site storage, signed-in users) */
+let SENT = {};
 const SYNC = { on: false, ro: false, user: "", err: "", busy: false };
 async function syncFetch(method, url, body){
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
@@ -545,6 +549,7 @@ async function syncLoad(first){
   try {
     const j = await syncFetch("GET", "/api/vulndone");
     const srv = j.done || {};
+    SENT = j.sent || {};
     SYNC.on = true; SYNC.ro = !!j.ro; SYNC.user = j.user || ""; SYNC.err = "";
     if (first && !SYNC.ro){
       const push = Object.keys(DONE).filter((id) => !srv[id]).map((id) => Object.assign({ id }, DONE[id]));
@@ -555,6 +560,31 @@ async function syncLoad(first){
     if (JSON.stringify(DONE) !== before && items.length) render();
   } catch(e){ SYNC.on = false; SYNC.err = String(e.message || e).slice(0, 80); }
   SYNC.busy = false; syncHint();
+}
+/* email alert settings */
+const EA = { st: null };
+async function eaLoad(){
+  try {
+    const j = await syncFetch("GET", "/api/vulnalertcfg");
+    EA.st = j; eaPaint();
+  } catch(e){ EA.st = null; $("eaHint").textContent = "Email alert settings need the website and sign-in (" + String(e.message || e).slice(0, 60) + ")."; }
+}
+function eaPaint(){
+  const j = EA.st; if (!j) return;
+  $("eaOn").classList.toggle("on", !!j.on); $("eaStack").classList.toggle("on", !!j.stackOnly);
+  $("eaOn").textContent = j.on ? "Email alerts on" : "Email alerts off";
+  const parts = [];
+  if (!j.configured) parts.push("Not set up yet: add ACS_CONNECTION, VULN_MAIL_FROM and VULN_ALERT_TO in Azure.");
+  else parts.push("Sending from " + j.from + " to " + j.to.join(", ") + ".");
+  if (j.configured && !j.keySet) parts.push("Add VULN_ALERT_KEY in Azure and GitHub to start the 30 minute check.");
+  if (j.stackOnly) parts.push("Only alerts matching: " + (j.terms.length ? j.terms.map(labelOf).join(", ") : "nothing yet, choose your stack") + ".");
+  if (j.matching !== null && j.matching !== undefined) parts.push(plural(j.matching, "open ACT NOW alert") + " currently qualify.");
+  if (j.baselined) parts.push(plural(j.sent, "alert") + " emailed so far."); else if (j.configured && j.keySet) parts.push("The first check records existing alerts without emailing them, then only new ones are sent.");
+  $("eaHint").textContent = parts.join(" ");
+}
+async function eaSave(patch){
+  try { const j = await syncFetch("POST", "/api/vulnalertcfg", patch); Object.assign(EA.st || {}, j); toast("Email alert settings saved"); eaLoad(); }
+  catch(e){ toast("Could not save: " + e.message); }
 }
 function syncPut(id){ if (!SYNC.on || SYNC.ro) return; const v = DONE[id]; if (!v) return; syncFetch("POST", "/api/vulndone", Object.assign({ id }, v)).then((j) => { if (j.done && j.done[id]) { DONE[id] = j.done[id]; saveDone(); } }).catch((e) => toast("Could not share " + id + ": " + e.message)); }
 function syncDel(id){ if (!SYNC.on || SYNC.ro) return; syncFetch("DELETE", "/api/vulndone?id=" + encodeURIComponent(id)).catch((e) => toast("Could not update shared notes: " + e.message)); }
@@ -992,7 +1022,7 @@ function entryHit(entry, nameAln, tokens, desc){
 }
 function entryVendor(entry, v){ const va = aln(v); return aliases(entry).some((a) => { const t = aln(a); return t && (t.length < 5 ? va === t || v.split(" ").includes(t) : (va.includes(t) || (va.length >= 5 && t.includes(va)))); }); }
 function labelOf(entry){ const c = CURATED.find((x) => x[1] === entry); return c ? c[0] : title(aliases(entry)[0]); }
-function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); }
+function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); if (EA.st && EA.st.stackOnly) eaSave({ terms: watchTerms() }); }
 function stackSum(){ $("stackSum").textContent = STK.size ? Array.from(STK).map(labelOf).join(", ") : "Nothing selected yet."; }
 function vname(v){ return String(v || "").toLowerCase().replace(/_/g, " ").trim(); }
 function enrich(){
@@ -1047,7 +1077,7 @@ async function load(auto){
   const map = new Map();
   try {
     const feedP = loadFeeds();
-    if (!SYNC.on) syncLoad(true);
+    if (!SYNC.on) syncLoad(true).then(() => { if (SYNC.on) eaLoad(); });
     const site = await siteWindow(days);
     let next;
     if (site){
@@ -1209,6 +1239,7 @@ function card(it){
   if (it.adv) Array.from(new Set(it.adv.map(shortSrc))).slice(0, 3).forEach((n) => tags.push(`<span class="tag ${/^(NCSC|CISA)$/.test(n) ? "kev" : "stack"}">${esc(n)}</span>`));
   if (it.newKev && it.pub && new Date(it.pub) < new Date(Date.now() - 60 * DAY)) tags.push(`<span class="tag">OLD CVE, NEWLY EXPLOITED</span>`);
   if (dn) tags.push(`<span class="tag ok">DEALT WITH ${esc(dLocal(dn.t))}${dn.tk ? " &middot; " + esc(dn.tk) : ""}${dn.by ? " &middot; " + esc(String(dn.by).split("@")[0]) : ""}</span>`);
+  if (SENT[it.id]) tags.push(`<span class="tag" title="Emailed automatically as a new ACT NOW alert">EMAILED ${esc(dLocal(SENT[it.id]))}</span>`);
   const prods = it.prods || [];
   const prod = prods.length ? prods.slice(0, 3).map((p) => title(p.vendor) + " " + title(p.product)).join(", ") + (prods.length > 3 ? " +" + (prods.length - 3) + " more" : "") : prodName(it);
   const ranges = prods.filter((p) => p.ranges.length).slice(0, 8).map((p) => `<li><b>${esc(title(p.vendor) + " " + title(p.product))}:</b> ${esc(p.ranges.join("; "))}</li>`).join("");
@@ -1689,6 +1720,9 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && NOC.on && location.hash !== "#noc") nocClose(); });
 $("invFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) onInvFile(f); e.target.value = ""; });
 $("invClear").addEventListener("click", () => { INV = null; try { localStorage.removeItem("sw-vuln-inv"); } catch(x){} buildIdx(); enrich(); F.inv = false; render(); paintInv(); });
+$("eaOn").addEventListener("click", () => { if (EA.st) eaSave({ on: !EA.st.on }); });
+$("eaStack").addEventListener("click", () => { if (EA.st) eaSave({ stackOnly: !EA.st.stackOnly, terms: watchTerms() }); });
+$("eaTest").addEventListener("click", async () => { $("eaTest").disabled = true; try { const j = await syncFetch("POST", "/api/vulnalertcfg", { test: true }); toast("Test email sent to " + j.to.join(", ") + " (" + j.cve + ")"); } catch(e){ toast("Test failed: " + e.message); } $("eaTest").disabled = false; });
 $("expDone").addEventListener("click", () => { const t = JSON.stringify({ v: 1, exported: new Date().toISOString(), done: DONE }, null, 1); copy(t, "Dealt with list copied and downloaded"); download("vuln-dealt-with-" + today() + ".json", t); });
 $("impDone").addEventListener("click", () => $("impFile").click());
 $("impFile").addEventListener("change", async (e) => {
