@@ -76,6 +76,11 @@ function nickOf(text) {
   return n.replace(/[.,;:]+$/, "");
 }
 // Undated items (scraped pages) often list years-old advisories. Work out a rough date from the link, advisory ID or CVE years.
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+function monthDate(i) {
+  const m = /(january|february|march|april|may|june|july|august|september|october|november|december)[\s,_-]+(20\d\d)/i.exec(i.link + " " + i.title);
+  return m ? Date.UTC(+m[2], MONTHS.indexOf(m[1].toLowerCase()), 15) : null;
+}
 function guessDate(i) {
   const txt = i.link + " " + i.title;
   let m = /(?:^|[\/_-])(20\d\d)[\/_-](0[1-9]|1[0-2])(?:[\/_-]|$)/.exec(i.link);
@@ -279,7 +284,7 @@ async function loadFeeds() {
   results.forEach((r) => { if (newsIds.has(r.feed.id)) { r.items = r.items.filter((i) => i.cves.length || nickOf(i.title)); r.feed.count = r.items.length; r.feed.news = true; } });
   const cutoffAll = Date.now() - MAX_AGE_DAYS * 86400000;
   results.forEach((r) => {
-    r.items = r.items.filter((i) => { if (i.date) return true; const g = guessDate(i); if (g === null) { i.undated = true; return true; } return g >= cutoffAll; });
+    r.items = r.items.filter((i) => { if (i.date) return true; const md = monthDate(i); if (md) { i.date = new Date(md).toISOString(); i.approx = true; return md >= cutoffAll - 31 * 86400000; } const g = guessDate(i); if (g === null) { i.undated = true; return true; } return g >= cutoffAll; });
     if (r.feed.ok) r.feed.count = r.items.length;
   });
   const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 1200);

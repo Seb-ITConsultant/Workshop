@@ -33,9 +33,13 @@ header{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 .wrap{max-width:1240px;margin:0 auto;padding:20px}
 h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 .sub{color:var(--mute);margin:0 0 14px;max-width:760px}
-.tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--line)}
-.tab{border:0;background:none;padding:10px 14px;cursor:pointer;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-1px}
-.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs{display:flex;gap:4px;margin-bottom:14px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.tab{flex:1 1 0;border:0;background:none;padding:11px 10px;cursor:pointer;font-weight:700;font-size:15px;color:var(--ink);opacity:.7;border-radius:10px;min-height:46px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.tab:hover{opacity:1;background:color-mix(in srgb, var(--accent) 8%, transparent)}
+.tab.on{opacity:1;background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+[data-theme=dark] .tab.on{color:#04201b}
+.tab.on .tabn{background:#fff;color:var(--act)}
+@media(max-width:600px){.tab{font-size:14px;padding:10px 6px;min-height:44px}.tabs{gap:2px}}
 </style>
 <header>
   <a class="back" href="index.html">&larr; Workshop</a>
@@ -688,6 +692,8 @@ function lbPaint(){
 function ago(t){ const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m + " min ago"; }
 /* light first load: the site sends ACT NOW and HIGH candidates first, the full list only when needed */
 const DATA = { top: false, total: 0, limited: false, want: false, asked: false };
+let ALLIDS = new Set();
+function allIds(){ return ALLIDS.size ? ALLIDS : new Set(items.map((i) => i.id)); }
 function needFull(){ return !F.tiers.size || F.tiers.has("high") || F.tiers.has("med") || F.tiers.has("low") || !!$("q").value.trim() || !!(INV && INV.e && INV.e.length); }
 function ensureFull(){
   if (!DATA.top || DATA.asked || loading || !needFull()) return;
@@ -783,6 +789,7 @@ async function loadFeeds(){
     const j = await getJSON("/api/vulnfeeds");
     ADV = { items: j.items || [], feeds: j.feeds || [], t: j.t || Date.now() };
     NICK = j.names || {};
+    if (Date.now() - ADV.t > 35 * 60000 && !loadFeeds.retried){ loadFeeds.retried = true; setTimeout(() => loadFeeds().then(() => { if (!$("viewV").hidden) avRender(); render(); }), 25000); }
     showHealth(j.health || {});
     showUsage(j.usage);
     if (PT.loaded) try { ptRender(); } catch(x){}
@@ -1083,14 +1090,14 @@ function saveCache(days){
   try {
     const keep = ["id", "pub", "status", "desc", "cvss", "prods", "refs", "cwe", "vendor", "product", "kev", "kvendor", "kproduct", "newKev", "epss", "tier"];
     const slim = items.map((it) => { const o = {}; keep.forEach((k) => { if (it[k] !== undefined) o[k] = it[k]; }); return o; });
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), days, items: slim, adv: ADV, top: DATA.top, total: DATA.total }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), days, items: slim, adv: ADV, top: DATA.top, total: DATA.total, allIds: DATA.top ? Array.from(ALLIDS) : null }));
   } catch(e){ try { localStorage.removeItem(CACHE_KEY); } catch(x){} }
 }
 function loadCache(){
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
     if (!c || !c.items || String(c.days) !== $("win").value) return 0;
-    items = c.items; lastLoad = c.t; DATA.top = !!c.top; DATA.total = c.total || c.items.length;
+    items = c.items; lastLoad = c.t; DATA.top = !!c.top; DATA.total = c.total || c.items.length; ALLIDS = new Set(c.allIds || c.items.map((i) => i.id));
     if (c.adv && c.adv.items){ ADV = c.adv; buildAdv(); }
     enrich(); saveSeen();
     $("prog").textContent = "Showing results from " + new Date(c.t).toLocaleString("en-GB") + ". " + items.length + " vulnerabilities.";
@@ -1123,7 +1130,7 @@ async function load(auto){
       setSrc("EPSS", "ok", (site.sources && site.sources.epss) + " scored");
       next = site.items;
       next.forEach((it) => { it.tier = rate(it); });
-      DATA.top = !!site.top; DATA.total = site.totalItems || next.length; DATA.limited = !!site.limited; DATA.asked = false;
+      DATA.top = !!site.top; DATA.total = site.totalItems || next.length; ALLIDS = new Set(site.allIds || next.map((i) => i.id)); DATA.limited = !!site.limited; DATA.asked = false;
       if (DATA.limited) toast("The site has used most of its data allowance for this month, so only ACT NOW alerts are shown to visitors. Sign in to see everything.");
       if (!next.length) throw new Error("No data returned from the site cache");
     } else {
@@ -1657,22 +1664,25 @@ function avCovered(a, ids){ return (a.cves || []).length > 0 && a.cves.every((c)
 function avWhy(a, ids){ if (!(a.cves || []).length) return "No CVE yet"; if (avCovered(a, ids)) return "Covered in All vendors"; return a.cves.some((c) => ids.has(c)) ? "Some CVEs not in All vendors" : "CVE not in All vendors yet"; }
 function avBadge(){
   try {
-    const ids = new Set(items.map((i) => i.id));
+    const ids = allIds();
     const wk = Date.now() - 7 * DAY;
-    const n = ADV.items.filter((a) => !avCovered(a, ids) && (!a.date || new Date(a.date).getTime() >= wk)).length;
+    const n = ADV.items.filter((a) => a.date && new Date(a.date).getTime() >= wk && !avCovered(a, ids)).length;
     $("tabVn").textContent = n ? String(n) : ""; $("tabVn").title = n + " early warnings or news items in the last 7 days";
   } catch(e){}
 }
 function avRender(){
   [["avCve", AV.cve], ["avGov", AV.gov], ["avHit", AV.hit]].forEach(([id, on]) => $(id).classList.toggle("on", on));
-  const ids = new Set(items.map((i) => i.id));
-  const good = ADV.feeds.filter((f) => f.ok && f.count), bad = ADV.feeds.filter((f) => !f.ok || !f.count);
+  const ids = allIds();
+  const cutD = Date.now() - 45 * DAY;
+  const visA = (a) => AV.hit || (a.date && new Date(a.date).getTime() >= cutD && !avCovered(a, ids));
+  const per = {}; ADV.items.forEach((a) => { if (visA(a)) per[a.src] = (per[a.src] || 0) + 1; });
+  const fc = (f) => per[f.id] || 0;
+  const good = ADV.feeds.filter((f) => f.ok && fc(f)), bad = ADV.feeds.filter((f) => !f.ok || !fc(f));
   const shownF = AV.all ? ADV.feeds : good;
-  $("avSrc").innerHTML = `<span class="lbl">Sources</span>` + (ADV.feeds.length ? shownF.map((f) => `<button class="chip${AV.src.has(f.id) ? " on" : ""}" data-src="${esc(f.id)}" title="${esc(f.error || "")}">${f.ok ? "" : "&#9888; "}${esc(f.name)}<span class="n">${f.ok ? f.count : "error"}</span></button>`).join("") : `<span class="hint">No feeds loaded</span>`) + (bad.length ? `<button class="chip ghost" data-srcall="1" title="${esc(bad.map((f) => f.name + (f.error ? ": " + f.error : ": nothing in the last 45 days")).join("; "))}">${AV.all ? "Hide quiet sources" : "+" + bad.length + " quiet or unavailable"}</button>` : "") + (AV.src.size ? `<button class="chip ghost" data-src="">Clear</button>` : "");
+  $("avSrc").innerHTML = `<span class="lbl">Sources</span>` + (ADV.feeds.length ? shownF.map((f) => `<button class="chip${AV.src.has(f.id) ? " on" : ""}" data-src="${esc(f.id)}" title="${esc(f.error || "")}">${f.ok ? "" : "&#9888; "}${esc(f.name)}<span class="n">${f.ok ? fc(f) : "error"}</span></button>`).join("") : `<span class="hint">No feeds loaded</span>`) + (bad.length ? `<button class="chip ghost" data-srcall="1" title="${esc(bad.map((f) => f.name + (f.error ? ": " + f.error : ": nothing new to show")).join("; "))}">${AV.all ? "Hide quiet sources" : "+" + bad.length + " quiet or unavailable"}</button>` : "") + (AV.src.size ? `<button class="chip ghost" data-src="">Clear</button>` : "");
   const q = $("avQ").value.trim().toLowerCase();
   const cov = ADV.items.filter((a) => avCovered(a, ids)).length;
   $("avHit").innerHTML = `Show all, including covered and undated<span class="n">${cov + ADV.items.filter((a) => !a.date && !avCovered(a, ids)).length}</span>`;
-  const cutD = Date.now() - 45 * DAY;
   const undated = ADV.items.filter((a) => !a.date).length;
   const list = ADV.items.filter((a) => (AV.hit || (a.date && new Date(a.date).getTime() >= cutD)) && (!AV.src.size || AV.src.has(a.src)) && (!AV.cve || (a.cves || []).length) && (!AV.gov || a.gov) && (AV.hit || !avCovered(a, ids)) && (!q || (a.title + " " + a.summary + " " + (a.cves || []).join(" ") + " " + a.name).toLowerCase().includes(q)));
   avBadge();

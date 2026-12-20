@@ -193,7 +193,7 @@ function topOf(data, feedCves) {
   const hit = topCache.get(data.days);
   if (hit && hit.k === k) return hit.d;
   const keep = data.items.filter((it) => it.kev || (it.cvss && it.cvss.s >= 9 && it.epss && it.epss.e >= 0.5));
-  const d = Object.assign({}, data, { items: keep, top: true, totalItems: data.items.length });
+  const d = Object.assign({}, data, { items: keep, top: true, totalItems: data.items.length, allIds: data.items.map((it) => it.id) });
   topCache.set(data.days, { k, d });
   return d;
 }
