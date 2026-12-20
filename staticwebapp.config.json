@@ -27,6 +27,24 @@
       ]
     },
     {
+      "route": "/vuln-alerts",
+      "allowedRoles": [
+        "anonymous"
+      ]
+    },
+    {
+      "route": "/vuln-alerts.html",
+      "allowedRoles": [
+        "anonymous"
+      ]
+    },
+    {
+      "route": "/api-docs.html",
+      "allowedRoles": [
+        "anonymous"
+      ]
+    },
+    {
       "route": "/api/v1/*",
       "allowedRoles": [
         "anonymous"
@@ -35,19 +53,19 @@
     {
       "route": "/api/vulnwindow",
       "allowedRoles": [
-        "authenticated"
+        "anonymous"
       ]
     },
     {
       "route": "/api/vulnfeeds",
       "allowedRoles": [
-        "authenticated"
+        "anonymous"
       ]
     },
     {
       "route": "/api/msrc",
       "allowedRoles": [
-        "authenticated"
+        "anonymous"
       ]
     },
     {

@@ -103,6 +103,7 @@ details.opts summary{cursor:pointer;font-weight:600}
     <div class="f"><label>Email alerts for new ACT NOW</label>
       <div class="row"><button class="btn" id="eaTest">Send test email</button></div>
       <span class="hint" id="eaHint">Checking...</span></div>
+    <div class="f"><label>Site data use this month</label><span class="hint" id="usageHint">Not loaded yet.</span></div>
     <div class="f"><label>API and integrations</label><div class="row"><a class="btn" href="api-docs.html" style="display:inline-flex;align-items:center;text-decoration:none">Connect to the API &rarr;</a></div><span class="hint">Use the vendor alerts, Microsoft Patch Tuesday data, advisories and inventory matching from scripts, RMM, PSA or other apps.</span></div>
     <div class="f"><label>Dealt with notes backup</label>
       <div class="row"><button class="btn" id="expDone">Export</button><button class="btn" id="impDone">Import</button><input type="file" id="impFile" accept=".json" hidden></div>
@@ -182,6 +183,7 @@ details.opts summary{cursor:pointer;font-weight:600}
 </div>
 <details class="srcs"><summary class="prog" id="prog"></summary><div class="status" id="status"></div></details>
 <div class="health" id="health" hidden></div>
+<div class="health" id="usageWarn" hidden></div>
 <div class="health" id="signedOut" hidden>Your sign-in has expired, so live data and shared notes cannot load. <a href="/.auth/login/aad?post_login_redirect_uri=/vuln-alerts.html">Sign in again</a></div>
 <div class="tiers" id="tiers"></div>
 <div class="cvssbar"><label for="lvlMin">Minimum level</label><input type="range" id="lvlMin" min="0" max="3" step="1"><output id="lvlOut" style="font-size:15px;min-width:9em"></output>
@@ -409,7 +411,8 @@ details.legend summary{cursor:pointer;font-weight:600}
 <li><b>This browser only:</b> dealt with notes and ticket numbers, My stack, filters, inventory file contents (never uploaded) and display settings. Use Export and Import in Settings to move notes between devices.</li>
 <li><b>On the site:</b> only public data (the cached feeds, source health) and the list of public CVE numbers already emailed as ACT NOW alerts, so none is sent twice. Email alert settings live in the Azure app settings.</li>
 <li><b>Why:</b> the Workshop keeps your information in your browser. If a team needs shared notes and ticket tracking, a separate variant of this page with shared storage could be made.</li>
-<li>The page needs you to be signed in. Other apps can use the same data through the key-protected API (see Settings).</li>
+<li>The page is open to everyone with no sign-in. Signing in only adds the email alert status and the EMAILED tags. Other apps can use the same data through the key-protected API (see Settings).</li>
+<li><b>Keeping within the free allowance:</b> the page first downloads only the alerts that can be ACT NOW or HIGH, and fetches the full list only when you move the slider lower, search or load an inventory. Browsers reuse data that has not changed, each visitor can fetch the full list 20 times an hour, and if the site uses 80% of its monthly data allowance, visitors who are not signed in get ACT NOW and HIGH only until the next month.</li>
 </ul>
 </details>
 
@@ -587,7 +590,7 @@ async function eaLoad(){
   try {
     const j = await syncFetch("GET", "/api/vulnalertcfg");
     EA.st = j; eaPaint();
-  } catch(e){ EA.st = null; $("eaHint").textContent = "Email alert settings need the website and sign-in (" + String(e.message || e).slice(0, 60) + ")."; }
+  } catch(e){ EA.st = null; $("eaHint").innerHTML = `Email alert status is only shown to the site owner. <a href="/.auth/login/aad?post_login_redirect_uri=/vuln-alerts.html">Sign in</a> if that is you.`; $("eaTest").hidden = true; }
 }
 function eaPaint(){
   const j = EA.st; if (!j) return;
@@ -683,18 +686,28 @@ function lbPaint(){
   $("lbSteps").innerHTML = LB.steps.map((s) => `<div class="lbs ${s.st}"><span class="ic">${s.st === "run" ? `<span class="spin"></span>` : s.st === "ok" ? "&#10003;" : s.st === "err" ? "!" : "&middot;"}</span><span>${esc(s.n)}${s.note ? ` <span class="hint">${esc(s.note)}</span>` : ""}</span></div>`).join("");
 }
 function ago(t){ const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m + " min ago"; }
+/* light first load: the site sends ACT NOW and HIGH candidates first, the full list only when needed */
+const DATA = { top: false, total: 0, limited: false, want: false, asked: false };
+function needFull(){ return !F.tiers.size || F.tiers.has("med") || F.tiers.has("low") || !!$("q").value.trim() || !!(INV && INV.e && INV.e.length); }
+function ensureFull(){
+  if (!DATA.top || DATA.asked || loading || !needFull()) return;
+  DATA.asked = true; DATA.want = true;
+  if (DATA.limited) return;
+  toast("Loading the full list (" + DATA.total + " CVEs)");
+  load(false);
+}
 async function siteWindow(days){
   if (location.protocol === "file:"){ lbStep("site", "err", "needs the website, fetching directly"); return null; }
   lbStep("site", "run", "checking");
   const t0 = Date.now();
   while (Date.now() - t0 < 75000){
     try {
-      const r = await fetch("/api/vulnwindow?days=" + days);
+      const r = await fetch("/api/vulnwindow?days=" + days + (DATA.want || needFull() ? "&full=1" : ""));
       if (r.status === 202){ await waitCount(5000, "site", "server building the list, checking again in"); continue; }
       if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
       if (!j || !Array.isArray(j.items)) throw new Error("bad data");
-      lbStep("site", "ok", j.items.length + " alerts, built " + ago(j.t));
+      lbStep("site", "ok", j.items.length + (j.top ? " top alerts of " + j.totalItems : " alerts") + ", built " + ago(j.t));
       return j;
     } catch(e){ lbStep("site", "err", "unavailable, fetching directly"); return null; }
   }
@@ -771,12 +784,20 @@ async function loadFeeds(){
     ADV = { items: j.items || [], feeds: j.feeds || [], t: j.t || Date.now() };
     NICK = j.names || {};
     showHealth(j.health || {});
+    showUsage(j.usage);
     if (PT.loaded) try { ptRender(); } catch(x){}
     buildAdv();
     const ok = ADV.feeds.filter((f) => f.ok).length;
     setSrc("FEEDS", ok ? "ok" : "err", ok + " of " + ADV.feeds.length + " feeds, " + ADV.items.length + " advisories");
     lbStep("feeds", ok ? "ok" : "err", ADV.items.length + " advisories");
   } catch(e){ setSrc("FEEDS", "err", location.protocol === "file:" ? "needs the website" : "unavailable"); lbStep("feeds", "err", "unavailable"); }
+}
+function showUsage(u){
+  if (!u) return;
+  $("usageHint").textContent = u.gb + " GB of the free " + u.limitGb + " GB this month (" + u.pct + "%). Counts the alert data served to everyone. At 80% visitors who are not signed in get ACT NOW and HIGH only, so the site never goes over.";
+  const el = $("usageWarn");
+  if (u.pct >= 50){ el.hidden = false; el.innerHTML = `<b>&#9888; The site has used ${esc(u.pct)}% of its free monthly data allowance.</b> ${u.pct >= 80 ? "Visitors who are not signed in now see ACT NOW and HIGH only until next month." : "If it reaches 80%, visitors who are not signed in will see ACT NOW and HIGH only."}`; }
+  else el.hidden = true;
 }
 let HEALTH_HIDE = false;
 function agoL(t){ const h = (Date.now() - t) / 3600000; return h < 48 ? Math.round(h) + " hours ago" : Math.round(h / 24) + " days ago"; }
@@ -1062,14 +1083,14 @@ function saveCache(days){
   try {
     const keep = ["id", "pub", "status", "desc", "cvss", "prods", "refs", "cwe", "vendor", "product", "kev", "kvendor", "kproduct", "newKev", "epss", "tier"];
     const slim = items.map((it) => { const o = {}; keep.forEach((k) => { if (it[k] !== undefined) o[k] = it[k]; }); return o; });
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), days, items: slim, adv: ADV }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), days, items: slim, adv: ADV, top: DATA.top, total: DATA.total }));
   } catch(e){ try { localStorage.removeItem(CACHE_KEY); } catch(x){} }
 }
 function loadCache(){
   try {
     const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
     if (!c || !c.items || String(c.days) !== $("win").value) return 0;
-    items = c.items; lastLoad = c.t;
+    items = c.items; lastLoad = c.t; DATA.top = !!c.top; DATA.total = c.total || c.items.length;
     if (c.adv && c.adv.items){ ADV = c.adv; buildAdv(); }
     enrich(); saveSeen();
     $("prog").textContent = "Showing results from " + new Date(c.t).toLocaleString("en-GB") + ". " + items.length + " vulnerabilities.";
@@ -1102,6 +1123,8 @@ async function load(auto){
       setSrc("EPSS", "ok", (site.sources && site.sources.epss) + " scored");
       next = site.items;
       next.forEach((it) => { it.tier = rate(it); });
+      DATA.top = !!site.top; DATA.total = site.totalItems || next.length; DATA.limited = !!site.limited; DATA.asked = false;
+      if (DATA.limited) toast("The site is busy this month, so only ACT NOW and HIGH alerts are shown. Sign in to see everything.");
       if (!next.length) throw new Error("No data returned from the site cache");
     } else {
       setSrc("NVD", "run", "loading");
@@ -1190,6 +1213,7 @@ function renderTiers(){
   $("tiers").innerHTML = TIERS.map((t) => {
     const all = items.filter((i) => i.tier === t.k && (F.linux || !i.linux));
     const n = all.filter((i) => !DONE[i.id]).length, d = all.length - n;
+    if (DATA.top && (t.k === "med" || t.k === "low")) return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}" title="Tap or move the slider to load the full list"><b>&hellip;</b><span>${t.n}: tap to load</span></button>`;
     return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}"><b>${n}</b><span>${t.n} open${d ? " &middot; " + d + " done" : ""}</span></button>`;
   }).join("");
 }
@@ -1284,6 +1308,7 @@ function card(it){
 
 function render(){
   avBadge();
+  ensureFull();
   renderTiers();
   renderVendors();
   [["fStack", F.stack], ["fKev", F.kev], ["fFix", F.fix], ["fNew", F.nw], ["fDue", F.due], ["fInv", F.inv], ["fLinux", F.linux]].forEach(([id, on]) => $(id).classList.toggle("on", on));
@@ -1304,7 +1329,7 @@ function render(){
   if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
   const list = filtered();
   const ngr = GROUP ? new Set(list.map(vkey)).size : 0;
-  $("count").innerHTML = `<b class="resn">${list.length}</b> <span class="rest">${list.length === 1 ? "alert" : "alerts"} of ${items.filter(vis).length}${ngr > 1 ? " across " + ngr + " vendors" : ""}</span>` + (VSEL.size ? `<span class="hint"> &middot; vendors: ${esc(Array.from(VSEL).map(title).join(", "))} <button class="chip ghost" data-vclear2="1" style="padding:2px 10px;min-height:0">Clear</button>` : "");
+  $("count").innerHTML = `<b class="resn">${list.length}</b> <span class="rest">${list.length === 1 ? "alert" : "alerts"} of ${DATA.top ? DATA.total : items.filter(vis).length}${ngr > 1 ? " across " + ngr + " vendors" : ""}</span>` + (VSEL.size ? `<span class="hint"> &middot; vendors: ${esc(Array.from(VSEL).map(title).join(", "))} <button class="chip ghost" data-vclear2="1" style="padding:2px 10px;min-height:0">Clear</button>` : "");
   if (!list.length){ $("list").innerHTML = `<div class="empty">No alerts match. Tap a tier above to add or remove it from the view.</div>`; $("moreBtn").hidden = true; }
   else if (GROUP){ $("list").innerHTML = renderGroups(list); $("moreBtn").hidden = true; }
   else { $("list").innerHTML = list.slice(0, shown).map(card).join(""); $("moreBtn").hidden = list.length <= shown; }

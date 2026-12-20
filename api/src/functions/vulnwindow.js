@@ -3,7 +3,9 @@
 //   Returns 202 { building: true } while a cold build is still running, so the page can poll or fall back.
 // Optional app setting NVD_API_KEY (free from nvd.nist.gov) makes cold builds much faster.
 const { pageGuard } = require("../lib/limit.js");
-const { recordHealth } = require("../lib/store.js");
+const { recordHealth, addUsage, getUsage } = require("../lib/store.js");
+const LIM = require("../lib/limit.js");
+const PAGE_EST = 90000; // rough size of the page itself (HTML and fonts) per first visit, for the usage meter
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 
@@ -184,15 +186,31 @@ function getBuild(days) {
 }
 
 const cacheGz = new Map();
-function send(req, data, status, cacheCtl, key) {
-  const headers = { "Content-Type": "application/json", "Cache-Control": cacheCtl, Vary: "Accept-Encoding" };
+// Light version for first load: only what can be ACT NOW or HIGH (KEV, CVSS 7+, EPSS 10%+, or named in an advisory)
+const topCache = new Map();
+function topOf(data, feedCves) {
+  const k = data.t + ":" + data.days;
+  const hit = topCache.get(data.days);
+  if (hit && hit.k === k) return hit.d;
+  const keep = data.items.filter((it) => it.kev || (it.cvss && it.cvss.s >= 7) || (it.epss && it.epss.e >= 0.1) || feedCves.has(it.id));
+  const d = Object.assign({}, data, { items: keep, top: true, totalItems: data.items.length });
+  topCache.set(data.days, { k, d });
+  return d;
+}
+function signedIn(req) { return !!req.headers.get("x-ms-client-principal"); }
+function send(req, data, status, key) {
+  const etag = "\"" + key + "-" + data.t + "\"";
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-cache", ETag: etag, Vary: "Accept-Encoding" };
+  if ((req.headers.get("if-none-match") || "") === etag) { addUsage(300); return { status: 304, headers }; }
+  let body;
   if (/gzip/.test(req.headers.get("accept-encoding") || "")) {
-    let gz = key && cacheGz.get(key);
-    if (!gz || gz.t !== data.t) { gz = { t: data.t, buf: zlib.gzipSync(JSON.stringify(data)) }; if (key) cacheGz.set(key, gz); }
+    let gz = cacheGz.get(key);
+    if (!gz || gz.t !== data.t) { gz = { t: data.t, buf: zlib.gzipSync(JSON.stringify(data)) }; cacheGz.set(key, gz); }
     headers["Content-Encoding"] = "gzip";
-    return { status: status || 200, body: gz.buf, headers };
-  }
-  return { status: status || 200, jsonBody: data, headers };
+    body = gz.buf;
+  } else body = Buffer.from(JSON.stringify(data));
+  addUsage(body.length + PAGE_EST);
+  return { status: status || 200, body, headers };
 }
 
 app.http("vulnwindow", {
@@ -202,14 +220,29 @@ app.http("vulnwindow", {
     { const g = pageGuard(req); if (g) return g; }
     const days = parseInt(req.query.get("days") || "7", 10);
     if (!DAYS_OK.includes(days)) return { status: 400, jsonBody: { error: "days must be one of " + DAYS_OK.join(", ") } };
+    const wantFull = req.query.get("full") === "1";
+    let full = wantFull;
+    if (full) {
+      const u = await getUsage().catch(() => ({ pct: 0 }));
+      if (u.pct >= 80 && !signedIn(req)) full = false;
+      else if (!signedIn(req)) { const r = LIM.take("full:" + LIM.clientIp(req), 20, 20 / 60, 1); if (!r.ok) full = false; }
+    }
+    const pack = async (d) => {
+      if (full) return send(req, d, 200, "f" + days);
+      let fc = new Set();
+      try { const f = await require("./vulnfeeds.js").loadFeeds(); f.items.forEach((i) => i.cves.forEach((c) => fc.add(c))); } catch (e) {}
+      let t = topOf(d, fc);
+      if (wantFull) t = Object.assign({}, t, { limited: true });
+      return send(req, t, 200, "t" + days + (wantFull ? "x" : ""));
+    };
     const hit = cache.get(days);
     const fresh = hit && Date.now() - hit.t < TTL;
-    if (fresh) return send(req, hit, 200, "public, max-age=300", days);
+    if (fresh) return pack(hit);
     const p = getBuild(days);
-    if (hit) return send(req, hit, 200, "no-store", days);
+    if (hit) return pack(hit);
     try {
       const d = await Promise.race([p, sleep(WAIT_MS).then(() => null)]);
-      if (d) return send(req, d, 200, "public, max-age=300", days);
+      if (d) return pack(d);
       return { status: 202, jsonBody: { building: true }, headers: { "Cache-Control": "no-store" } };
     } catch (e) {
       return { status: 502, jsonBody: { error: String(e.message || e) } };

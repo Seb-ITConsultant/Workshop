@@ -262,7 +262,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         The sign-in is handled entirely by Microsoft: this website never sees, receives or stores your password.
         Microsoft only confirms who you are, and that is used purely to decide which pages you're allowed to open.
         Nothing about how the tools work changes: they still run in your browser, as described above (Vulnerability Alerts also uses the site's server for public feeds, as noted).
-        The Wee Dram boat app stays open to everyone and needs no sign-in.
+        The Wee Dram boat app and Vulnerability Alerts are open to everyone and need no sign-in.
       </div>
       <div id="auth-box" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <a id="auth-login" href="/.auth/login/aad?post_login_redirect_uri=/" style="display:none;align-items:center;gap:7px;background:var(--blue);color:#fff;border:none;border-radius:9px;padding:9px 16px;font-size:.82rem;font-weight:600;text-decoration:none;">Sign in with Microsoft</a>
@@ -348,9 +348,10 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
           <div class="card-title">Seb's Vulnerability Alerts</div>
         </div>
         <p class="card-desc">Live CVE feed from CISA KEV, NVD and EPSS, rated ACT NOW to LOW by real-world exploit risk. Filter by vendor, stack and SLA due date, match against your inventory export, mark alerts dealt with plus ticket numbers and notes, email ticket-ready text, run a NOC wall display, and see Patch Tuesday KBs. Inventory files stay in your browser.</p>
-        <p class="card-desc" style="margin-top:6px;font-size:.75rem"><b>Uses the site's server</b> to gather and cache the public feeds and send optional email alerts. Your notes, ticket numbers and inventory still stay in your browser.</p>
+        <p class="card-desc" style="margin-top:6px;font-size:.75rem"><b>Open to everyone, no sign-in needed.</b> Uses the site's server to gather and cache the public feeds and send optional email alerts. Your notes, ticket numbers and inventory still stay in your browser.</p>
         <span class="card-tag tag-red">Security</span>
         <span class="card-tag tag-amber">Uses site server</span>
+        <span class="card-tag tag-green">No sign-in</span>
       </a>
 
       <a href="network-monitor-station.html" class="card">

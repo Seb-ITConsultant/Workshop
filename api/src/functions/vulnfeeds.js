@@ -3,7 +3,15 @@
 // Optional app setting VULN_FEEDS_EXTRA: extra feeds as "Name|https://url;Name 2|https://url2"
 // No storage needed: results are cached in memory (feeds 30 min, MSRC 6 hours).
 const { pageGuard } = require("../lib/limit.js");
-const { recordHealth, getHealth } = require("../lib/store.js");
+const { recordHealth, getHealth, addUsage, getUsage } = require("../lib/store.js");
+function sendTagged(req, obj, etag, extraHeaders) {
+  const headers = Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-cache", ETag: "\"" + etag + "\"", Vary: "Accept-Encoding" }, extraHeaders || {});
+  if ((req.headers.get("if-none-match") || "") === headers.ETag) { addUsage(300); return { status: 304, headers }; }
+  let body = Buffer.from(JSON.stringify(obj));
+  if (/gzip/.test(req.headers.get("accept-encoding") || "")) { body = zlib.gzipSync(body); headers["Content-Encoding"] = "gzip"; }
+  addUsage(body.length);
+  return { body, headers };
+}
 const { app } = require("@azure/functions");
 const zlib = require("zlib");
 
@@ -351,9 +359,11 @@ app.http("vulnfeeds", {
       const data = await loadFeeds();
       const src = String((req && req.query && req.query.get("src")) || "").toLowerCase();
       const cve = String((req && req.query && req.query.get("cve")) || "").toUpperCase();
-      if (src || cve) return { jsonBody: Object.assign({}, data, { items: data.items.filter((i) => (!src || i.src === src) && (!cve || (i.cves || []).includes(cve))) }), headers: { "Cache-Control": "private, max-age=300" } };
+      if (src || cve) return sendTagged(req, Object.assign({}, data, { items: data.items.filter((i) => (!src || i.src === src) && (!cve || (i.cves || []).includes(cve))) }), "f" + data.t + src + cve);
       let health = {}; try { health = await getHealth(); } catch (e) {}
-      return { jsonBody: Object.assign({}, data, { health }), headers: { "Cache-Control": "private, max-age=300" } };
+      let usage = null; try { usage = await getUsage(); } catch (e) {}
+      const hs = JSON.stringify(health).length + "-" + (usage ? Math.floor(usage.pct) : "");
+      return sendTagged(req, Object.assign({}, data, { health, usage }), "f" + data.t + "-" + hs);
     } catch (e) {
       return { status: 502, jsonBody: { error: String(e.message || e) } };
     }
@@ -361,12 +371,16 @@ app.http("vulnfeeds", {
 });
 
 function gz(req, entry) {
-  const headers = { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600", Vary: "Accept-Encoding" };
+  const etag = "\"m" + (entry.data.id || "") + "-" + (entry.data.t || entry.t || 0) + "\"";
+  const headers = { "Content-Type": "application/json", "Cache-Control": "no-cache", ETag: etag, Vary: "Accept-Encoding" };
+  if ((req.headers.get("if-none-match") || "") === etag) { addUsage(300); return { status: 304, headers }; }
   if (/gzip/.test(req.headers.get("accept-encoding") || "")) {
     if (!entry.gz) entry.gz = zlib.gzipSync(JSON.stringify(entry.data));
     headers["Content-Encoding"] = "gzip";
+    addUsage(entry.gz.length);
     return { body: entry.gz, headers };
   }
+  addUsage(JSON.stringify(entry.data).length);
   return { jsonBody: entry.data, headers };
 }
 

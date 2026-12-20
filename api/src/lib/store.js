@@ -67,4 +67,32 @@ async function putCfg(name, val) {
   const t = await table("vulncfg");
   await t.upsertEntity({ partitionKey: "cfg", rowKey: rk(name), data: JSON.stringify(val) }, "Replace");
 }
-module.exports = { purgeOldNotes, recordHealth, getHealth, listSent, putSent, getCfg, putCfg };
+// Bandwidth meter: bytes served by the alerts functions this calendar month (plus an estimate for page loads)
+const LIMIT_GB = 100;
+let use = { m: "", bytes: 0, loaded: false, savedAt: 0, saved: 0 };
+const monthKey = () => new Date().toISOString().slice(0, 7);
+async function usageLoad() {
+  if (use.loaded || !process.env.STORAGE_CONNECTION) { use.loaded = true; return; }
+  use.loaded = true;
+  try { const t = await table("vulncfg"); const d = JSON.parse((await t.getEntity("usage", monthKey())).data); use.m = monthKey(); use.bytes = Math.max(use.bytes, d.bytes || 0); use.saved = use.bytes; } catch (e) {}
+}
+function addUsage(n) {
+  const m = monthKey();
+  if (use.m !== m) { use.m = m; use.bytes = 0; use.saved = 0; }
+  use.bytes += n;
+  if (process.env.STORAGE_CONNECTION && Date.now() - use.savedAt > 5 * 60000) {
+    use.savedAt = Date.now();
+    (async () => {
+      try {
+        const t = await table("vulncfg");
+        let prev = 0; try { prev = JSON.parse((await t.getEntity("usage", m)).data).bytes || 0; } catch (e) {}
+        const add = use.bytes - use.saved; use.saved = use.bytes;
+        const total = prev + Math.max(0, add);
+        await t.upsertEntity({ partitionKey: "usage", rowKey: m, data: JSON.stringify({ bytes: total }) }, "Replace");
+        use.bytes = Math.max(use.bytes, total); use.saved = use.bytes;
+      } catch (e) {}
+    })();
+  }
+}
+async function getUsage() { await usageLoad(); if (use.m !== monthKey()) { use.m = monthKey(); use.bytes = 0; use.saved = 0; } return { month: use.m, gb: Math.round(use.bytes / 1e7) / 100, limitGb: LIMIT_GB, pct: Math.round((use.bytes / (LIMIT_GB * 1e9)) * 1000) / 10 }; }
+module.exports = { addUsage, getUsage, purgeOldNotes, recordHealth, getHealth, listSent, putSent, getCfg, putCfg };
