@@ -1089,6 +1089,7 @@ function entryVendor(entry, v){ const va = aln(v); return aliases(entry).some((a
 function labelOf(entry){ const c = CURATED.find((x) => x[1] === entry); return c ? c[0] : title(aliases(entry)[0]); }
 function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); }
 function stackSum(){ $("stackSum").textContent = STK.size ? Array.from(STK).map(labelOf).join(", ") : "Nothing selected yet."; }
+function vcanon(v){ const c = v.replace(/,?\s+(networks|inc\.?|incorporated|corporation|corp\.?|ltd\.?|limited|llc|software|systems|technologies|technology|co\.?)$/g, "").trim(); return c || v; }
 function vname(v){ return String(v || "").toLowerCase().replace(/_/g, " ").trim(); }
 function enrich(){
   const t = watchTerms();
@@ -1096,7 +1097,7 @@ function enrich(){
     const names = (it.prods || []).map((p) => p.vendor + " " + p.product).concat([it.vendor, it.product, it.kvendor || "", it.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
     const d = (it.desc || "").toLowerCase();
     it.linux = isLinux(it);
-    it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*")));
+    it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*").map(vcanon)));
     const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean).concat((it.vset || []).map(aln)).concat((it.prods || []).map((p) => aln(p.vendor))));
     const nameAln = aln(names);
     it.stack = t.some((x) => entryHit(x, nameAln, tokens, it.desc || ""));
@@ -1260,8 +1261,13 @@ function renderVendors(){
   list.sort((a, b) => (VSEL.has(b[0]) - VSEL.has(a[0])) || (w(b[0]) - w(a[0])) || (b[1] - a[1]) || a[0].localeCompare(b[0]));
   const VCAP = window.innerWidth < 600 ? 16 : 30;
   const lim = VMORE || q ? 300 : VCAP;
-  let h = list.slice(0, lim).map(([v, n]) => `<button class="chip${VSEL.has(v) ? " on" : ""}${w(v) ? " w" : ""}" data-v="${esc(v)}">${esc(title(v))}<span class="n">${n}</span></button>`).join("");
-  if (list.length > VCAP && !q) h += `<button class="chip ghost" data-vmore="1">${VMORE ? "Show fewer" : "+" + (list.length - VCAP) + " more"}</button>`;
+  const mineOnly = terms.length && !q && !VMORE && list.some(([v]) => w(v));
+  const show = mineOnly ? list.filter(([v]) => w(v) || VSEL.has(v)) : list.slice(0, lim);
+  const others = list.length - show.length;
+  let h = show.map(([v, n]) => `<button class="chip${VSEL.has(v) ? " on" : ""}${w(v) ? " w" : ""}" data-v="${esc(v)}">${esc(vlabel(v))}<span class="n">${n}</span></button>`).join("");
+  if (mineOnly && others) h += `<button class="chip ghost" data-vmore="1">+ ${plural(others, "other vendor")}</button>`;
+  else if (!mineOnly && list.length > VCAP && !q) h += `<button class="chip ghost" data-vmore="1">${VMORE ? (terms.length ? "Just my stack" : "Show fewer") : "+" + (list.length - VCAP) + " more"}</button>`;
+  else if (VMORE && terms.length && !q) h += `<button class="chip ghost" data-vmore="1">Just my stack</button>`;
   if (VSEL.size) h += `<button class="chip ghost" data-vclear="1">Clear vendors</button>`;
   if (terms.length) h += `<button class="chip ghost" data-vstack="1">Show my stack</button>`;
   $("vendors").innerHTML = h || `<span class="hint">No vendors in this view</span>`;
