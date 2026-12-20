@@ -273,17 +273,15 @@ details.legend summary{cursor:pointer;font-weight:600}
 [hidden]{display:none !important}
 .empty{padding:30px;text-align:center;color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:12px}
 .legend{font-size:12px;color:var(--mute);margin-top:18px;line-height:1.6}
+.how{font-size:14px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.how summary{font-size:15px;color:var(--text,inherit)}
+.how h4{margin:14px 0 4px;font-size:14px;color:var(--text,inherit)}
+.how ul{margin:0;padding-left:18px}
+.how li{margin:4px 0}
 </style>
 <div class="resbar" id="count"></div>
 <div class="list" id="list"><div class="skel"><div></div><div></div><div></div></div></div>
 <button class="btn more" id="moreBtn" hidden>Show more</button>
-<details class="legend"><summary>How ratings and tags work</summary>
-  <b>Ratings:</b> ACT NOW = on CISA KEV (exploited in the wild), or CVSS 9+ with EPSS 50%+. HIGH = CVSS 7+ or EPSS 10%+. MEDIUM = CVSS 4+ or EPSS 1%+. LOW = the rest, or not yet scored.<br>
-  <b>EPSS</b> = probability of exploitation in the next 30 days. <b>KEV due</b> = CISA remediation deadline, a useful SLA guide. <b>NEW</b> = not seen on your previous visit.<br>
-  <b>Inventory:</b> AFFECTS = installed version is inside the vulnerable range. POSSIBLY = product matched but version unknown or range not published. Always verify before closing.<br>
-  <b>Advisories:</b> vendor PSIRT, NCSC and CISA feeds are matched to alerts by CVE. A CVE mentioned by NCSC or CISA is raised to at least HIGH.<br>
-  Dealt with notes, inventory and settings are stored in this browser only. Sources: CISA KEV, NIST NVD CVE API 2.0, FIRST EPSS, Microsoft Security Response Center.
-</details>
 </div>
 
 <div id="viewV" hidden>
@@ -379,6 +377,40 @@ details.legend summary{cursor:pointer;font-weight:600}
 <div class="box"><h3>By application <span class="hint" style="font-weight:400">: each update with the CVEs it fixes</span></h3><div id="ptKbs"></div></div>
 </div>
 </div>
+<details class="legend how"><summary>How this page works</summary>
+<h4>Where the data comes from</h4>
+<ul>
+<li><b>All vendors:</b> every new or updated CVE from the NIST National Vulnerability Database (NVD), plus CISA's Known Exploited Vulnerabilities list (KEV, the list of flaws being attacked now) and FIRST EPSS scores (the chance of a CVE being exploited in the next 30 days).</li>
+<li><b>Microsoft:</b> Microsoft's own security update data (MSRC), with its KB numbers, what each update replaces, exploited and disclosed flags and extra steps. Azure Linux package CVEs are left out.</li>
+<li><b>News &amp; warnings:</b> NCSC and CISA advisories, vendor security pages (Fortinet, Cisco, Palo Alto, WatchGuard, Ubiquiti, DrayTek, TeamViewer, Sophos, Ivanti, Check Point, ConnectWise, Veeam, 3CX, Mitel, Yealink, Synology, QNAP, Zyxel, TP-Link, Netgear, Chrome, Firefox, Apple, VMware and others) and security news (BleepingComputer, The Hacker News, SecurityWeek).</li>
+<li><b>Known names</b> (like NemesIIS or CitrixBleed) come from a built-in list of famous ones plus names picked up from vendor and news headlines.</li>
+</ul>
+<h4>How fresh it is</h4>
+<ul>
+<li>The site's server fetches everything for you and keeps a shared copy, so the page loads fast and the sources are never overloaded.</li>
+<li><b>NVD, KEV and EPSS:</b> rebuilt every 30 minutes. NVD often takes a day or more to score a new CVE, so very new ones can start as LOW until scored.</li>
+<li><b>Vendor, government and news feeds:</b> checked every 30 minutes; only the last 45 days are kept.</li>
+<li><b>Microsoft:</b> checked every 6 hours (it changes on Patch Tuesday and for out-of-band fixes).</li>
+<li><b>This page:</b> loads the latest copy when you open it or press Refresh, and can refresh itself on a timer (Settings). The time of the last update is shown in the sources line at the top.</li>
+<li>If a source has been failing for over a day, a warning banner says which one, so a quiet feed is never mistaken for no news.</li>
+</ul>
+<h4>Ratings</h4>
+<ul>
+<li><b>ACT NOW</b> = on CISA KEV (exploited in the wild), or CVSS 9+ with EPSS 50%+. <b>HIGH</b> = CVSS 7+, EPSS 10%+, or mentioned by NCSC or CISA. <b>MEDIUM</b> = CVSS 4+ or EPSS 1%+. <b>LOW</b> = the rest, or not yet scored.</li>
+<li>The Microsoft tab uses Microsoft's own data: ACT NOW = exploited; HIGH = Critical, exploitation more likely, publicly disclosed or CVSS 8+; MEDIUM = Important or CVSS 6+.</li>
+</ul>
+<h4>Tags</h4>
+<ul>
+<li><b>KEV</b> = being exploited (CISA). <b>DUE</b> / <b>OVERDUE</b> = CISA's fix deadline is within 3 days or has passed, a useful SLA guide. <b>NEW</b> = not seen on your previous visit. <b>STACK</b> = matches My stack. <b>EXTRA STEPS</b> = Microsoft says more than the update is needed. <b>EMAILED</b> = sent as an ACT NOW email alert.</li>
+<li><b>Inventory:</b> AFFECTS = installed version is inside the vulnerable range. POSSIBLY = product matched but version unknown or range not published. Always verify before closing.</li>
+</ul>
+<h4>What is stored where</h4>
+<ul>
+<li><b>Shared through the site</b> (everyone signed in): dealt with notes and ticket numbers, email alert settings and which alerts were emailed.</li>
+<li><b>This browser only:</b> My stack, filters, inventory file contents (never uploaded) and display settings.</li>
+<li>The page needs you to be signed in. Other apps can use the same data through the key-protected API (see Settings).</li>
+</ul>
+</details>
 
 <style>
 #noc{position:fixed;inset:0;z-index:50;background:#0b0f12;color:#e8eef1;display:flex;flex-direction:column;padding:28px 36px;gap:18px}
