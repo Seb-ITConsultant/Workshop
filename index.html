@@ -236,10 +236,10 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         🔒 Your data never leaves your browser
       </div>
       <div style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.6;">
-        Every tool on this site processes your data locally on your machine. There is no database of your files or client data, no AI calls, no analytics and no tracking.
+        Every tool on this site processes your data locally on your machine. There is no database of your data, no AI calls, no analytics and no tracking.
         When you upload a file or enter data it stays in your browser tab and goes nowhere else. Close the tab and it's gone.
         A few tools look up public information, such as CVE data, security advisories or DNS records, directly from public sources or through this site's own small API. Those requests only fetch public data: nothing you upload or type is ever sent.
-        <span id="privacy-note"><b>One exception:</b> Vulnerability Alerts saves its dealt-with notes, ticket numbers and email alert settings on this site, so they're shared between your devices and with anyone else signed in. It holds no client files: inventory exports are still matched in your browser and never uploaded. Its card is marked "Uses site server".</span><br>
+        <span id="privacy-note">Vulnerability Alerts uses this site's own server to gather and cache public CVE feeds, and remembers only which public CVE numbers it has already emailed so alerts aren't sent twice. Its notes, ticket numbers and inventory stay in your browser like every other tool.</span><br>
         This makes these tools safe to use with real client data, PCAPs, config exports, and anything else you'd normally be cautious about pasting into an online tool.
       </div>
       <div class="privacy-pills">
@@ -247,7 +247,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         <span class="privacy-pill"><span class="dot"></span>No AI processing</span>
         <span class="privacy-pill"><span class="dot"></span>Sign-in only controls access</span>
         <span class="privacy-pill"><span class="dot"></span>No analytics or tracking</span>
-        <span class="privacy-pill"><span class="dot"></span>No files or client data stored server-side</span>
+        <span class="privacy-pill"><span class="dot"></span>None of your data stored server-side</span>
         <span class="privacy-pill"><span class="dot"></span>Most tools work offline once loaded</span>
       </div>
     </div>
@@ -261,7 +261,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         Most tools on this site are kept private and open only after you sign in with a Microsoft account.
         The sign-in is handled entirely by Microsoft: this website never sees, receives or stores your password.
         Microsoft only confirms who you are, and that is used purely to decide which pages you're allowed to open.
-        Nothing about how the tools work changes: they still run in your browser, as described above (Vulnerability Alerts also uses the site's server, as noted).
+        Nothing about how the tools work changes: they still run in your browser, as described above (Vulnerability Alerts also uses the site's server for public feeds, as noted).
         The Wee Dram boat app stays open to everyone and needs no sign-in.
       </div>
       <div id="auth-box" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
@@ -348,7 +348,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
           <div class="card-title">Seb's Vulnerability Alerts</div>
         </div>
         <p class="card-desc">Live CVE feed from CISA KEV, NVD and EPSS, rated ACT NOW to LOW by real-world exploit risk. Filter by vendor, stack and SLA due date, match against your inventory export, mark alerts dealt with plus ticket numbers and notes, email ticket-ready text, run a NOC wall display, and see Patch Tuesday KBs. Inventory files stay in your browser.</p>
-        <p class="card-desc" style="margin-top:6px;font-size:.75rem"><b>Not browser-only:</b> this tool uses the site's own server to gather the feeds, and saves dealt-with notes, ticket numbers and email alert settings on the site so they're shared between your devices. More in the privacy note at the top.</p>
+        <p class="card-desc" style="margin-top:6px;font-size:.75rem"><b>Uses the site's server</b> to gather and cache the public feeds and send optional email alerts. Your notes, ticket numbers and inventory still stay in your browser.</p>
         <span class="card-tag tag-red">Security</span>
         <span class="card-tag tag-amber">Uses site server</span>
       </a>

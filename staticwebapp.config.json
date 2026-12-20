@@ -51,7 +51,7 @@
       ]
     },
     {
-      "route": "/api/vulndone",
+      "route": "/api/vulnsent",
       "allowedRoles": [
         "authenticated"
       ]

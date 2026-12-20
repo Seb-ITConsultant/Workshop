@@ -101,12 +101,12 @@ details.opts summary{cursor:pointer;font-weight:600}
       <label class="ck"><input type="checkbox" id="autoRef"> Auto-refresh every 60 minutes while open</label>
       <label class="ck"><input type="checkbox" id="notify"> Desktop notification for new ACT NOW alerts in my stack</label></div>
     <div class="f"><label>Email alerts for new ACT NOW</label>
-      <div class="row"><button class="chip" id="eaOn">Email alerts</button><button class="chip" id="eaStack">Only my stack</button><button class="btn" id="eaTest">Send test email</button></div>
+      <div class="row"><button class="btn" id="eaTest">Send test email</button></div>
       <span class="hint" id="eaHint">Checking...</span></div>
     <div class="f"><label>API and integrations</label><div class="row"><a class="btn" href="api-docs.html" style="display:inline-flex;align-items:center;text-decoration:none">Connect to the API &rarr;</a></div><span class="hint">Use the vendor alerts, Microsoft Patch Tuesday data, advisories and inventory matching from scripts, RMM, PSA or other apps.</span></div>
     <div class="f"><label>Dealt with notes backup</label>
       <div class="row"><button class="btn" id="expDone">Export</button><button class="btn" id="impDone">Import</button><input type="file" id="impFile" accept=".json" hidden></div>
-      <span class="hint" id="syncHint">Dealt with notes are shared through the site when you are signed in. Export keeps a copy; import merges, newest wins.</span></div>
+      <span class="hint" id="syncHint">Dealt with notes and ticket numbers are kept in this browser only, never on the site. Export and import to move them to another device or engineer (import merges, newest wins). A team version with shared notes could be made as a separate page if needed.</span></div>
   </div>
 </details>
 
@@ -406,8 +406,9 @@ details.legend summary{cursor:pointer;font-weight:600}
 </ul>
 <h4>What is stored where</h4>
 <ul>
-<li><b>Shared through the site</b> (everyone signed in): dealt with notes and ticket numbers, email alert settings and which alerts were emailed.</li>
-<li><b>This browser only:</b> My stack, filters, inventory file contents (never uploaded) and display settings.</li>
+<li><b>This browser only:</b> dealt with notes and ticket numbers, My stack, filters, inventory file contents (never uploaded) and display settings. Use Export and Import in Settings to move notes between devices.</li>
+<li><b>On the site:</b> only public data (the cached feeds, source health) and the list of public CVE numbers already emailed as ACT NOW alerts, so none is sent twice. Email alert settings live in the Azure app settings.</li>
+<li><b>Why:</b> the Workshop keeps your information in your browser. If a team needs shared notes and ticket tracking, a separate variant of this page with shared storage could be made.</li>
 <li>The page needs you to be signed in. Other apps can use the same data through the key-protected API (see Settings).</li>
 </ul>
 </details>
@@ -563,41 +564,23 @@ let EDIT = null;
 let DONE = J("sw-vuln-done", {}) || {};
 Object.keys(DONE).forEach((k) => { if (typeof DONE[k] === "string") DONE[k] = { t: DONE[k] }; });
 function saveDone(){ JS("sw-vuln-done", DONE); }
-/* shared dealt-with notes (site storage, signed-in users) */
+/* dealt-with notes stay in this browser; the site only reports which public CVEs were emailed */
 let SENT = {};
-const SYNC = { on: false, ro: false, user: "", err: "", busy: false };
+const SYNC = { on: false };
 async function syncFetch(method, url, body){
   const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
   const ct = r.headers.get("content-type") || "";
   if (r.redirected || (r.status === 200 && !/json/.test(ct) && method === "GET")) throw new Error("signed out");
   if (r.status === 204) return {};
   const j = /json/.test(ct) ? await r.json() : {};
-  if (r.status === 403 && j.readonly){ j.ro = true; return j; }
   if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
   return j;
 }
-function syncHint(){
-  const el = $("syncHint"); if (!el) return;
-  el.textContent = SYNC.on ? (SYNC.ro ? "Shared notes are read only for " + SYNC.user + " (not in the VULN_TEAM list)." : "Shared with everyone signed in to the site. You are " + SYNC.user + ". Export keeps a backup copy.") : "Saved in this browser only" + (SYNC.err ? " (shared notes unavailable: " + SYNC.err + ")" : "") + ". Export and import to move them.";
+async function sentLoad(){
+  if (location.protocol === "file:") return;
+  try { const j = await syncFetch("GET", "/api/vulnsent"); const before = JSON.stringify(SENT); SENT = j.sent || {}; SYNC.on = true; if (JSON.stringify(SENT) !== before && items.length) render(); } catch(e){}
 }
-async function syncLoad(first){
-  if (SYNC.busy || location.protocol === "file:") return;
-  SYNC.busy = true;
-  try {
-    const j = await syncFetch("GET", "/api/vulndone");
-    const srv = j.done || {};
-    SENT = j.sent || {};
-    SYNC.on = true; SYNC.ro = !!j.ro; SYNC.user = j.user || ""; SYNC.err = "";
-    if (first && !SYNC.ro){
-      const push = Object.keys(DONE).filter((id) => !srv[id]).map((id) => Object.assign({ id }, DONE[id]));
-      if (push.length){ const r = await syncFetch("POST", "/api/vulndone", { items: push }); Object.assign(srv, r.done || {}); }
-    }
-    const before = JSON.stringify(DONE);
-    DONE = srv; saveDone();
-    if (JSON.stringify(DONE) !== before && items.length) render();
-  } catch(e){ SYNC.on = false; SYNC.err = String(e.message || e).slice(0, 80); }
-  SYNC.busy = false; syncHint();
-}
+setInterval(() => { if (document.visibilityState === "visible" && SYNC.on) sentLoad(); }, 5 * 60000);
 /* email alert settings */
 const EA = { st: null };
 async function eaLoad(){
@@ -608,24 +591,18 @@ async function eaLoad(){
 }
 function eaPaint(){
   const j = EA.st; if (!j) return;
-  $("eaOn").classList.toggle("on", !!j.on); $("eaStack").classList.toggle("on", !!j.stackOnly);
-  $("eaOn").textContent = j.on ? "Email alerts on" : "Email alerts off";
   const parts = [];
   if (!j.configured) parts.push("Not set up yet: add ACS_CONNECTION, VULN_MAIL_FROM and VULN_ALERT_TO in Azure.");
-  else parts.push("Sending from " + j.from + " to " + j.to.join(", ") + ".");
+  else parts.push((j.on ? "On" : "Paused (VULN_ALERTS_OFF)") + ": sending from " + j.from + " to " + j.to.join(", ") + ".");
   if (j.configured && !j.keySet) parts.push("Add VULN_ALERT_KEY in Azure and GitHub to start the 30 minute check.");
-  if (j.stackOnly) parts.push("Only alerts matching: " + (j.terms.length ? j.terms.map(labelOf).join(", ") : "nothing yet, choose your stack") + ".");
-  if (j.matching !== null && j.matching !== undefined) parts.push(plural(j.matching, "open ACT NOW alert") + " currently qualify.");
+  parts.push(j.stackOnly ? "Only vendors in VULN_ALERT_VENDORS: " + j.terms.map(labelOf).join(", ") + "." : "All vendors (set VULN_ALERT_VENDORS in Azure to limit it).");
+  if (j.matching !== null && j.matching !== undefined) parts.push(plural(j.matching, "open ACT NOW alert") + " qualify.");
   if (j.baselined) parts.push(plural(j.sent, "alert") + " emailed so far."); else if (j.configured && j.keySet) parts.push("The first check records existing alerts without emailing them, then only new ones are sent.");
+  parts.push("Settings live in Azure so nothing you pick here is stored on the site.");
   $("eaHint").textContent = parts.join(" ");
 }
-async function eaSave(patch){
-  try { const j = await syncFetch("POST", "/api/vulnalertcfg", patch); Object.assign(EA.st || {}, j); toast("Email alert settings saved"); eaLoad(); }
-  catch(e){ toast("Could not save: " + e.message); }
-}
-function syncPut(id){ if (!SYNC.on || SYNC.ro) return; const v = DONE[id]; if (!v) return; syncFetch("POST", "/api/vulndone", Object.assign({ id }, v)).then((j) => { if (j.done && j.done[id]) { DONE[id] = j.done[id]; saveDone(); } }).catch((e) => toast("Could not share " + id + ": " + e.message)); }
-function syncDel(id){ if (!SYNC.on || SYNC.ro) return; syncFetch("DELETE", "/api/vulndone?id=" + encodeURIComponent(id)).catch((e) => toast("Could not update shared notes: " + e.message)); }
-setInterval(() => { if (document.visibilityState === "visible" && SYNC.on) syncLoad(false); }, 60000);
+function syncPut(id){}
+function syncDel(id){}
 
 let VSEL = new Set();
 let VMORE = false;
@@ -1059,7 +1036,7 @@ function entryHit(entry, nameAln, tokens, desc){
 }
 function entryVendor(entry, v){ const va = aln(v); return aliases(entry).some((a) => { const t = aln(a); return t && (t.length < 5 ? va === t || v.split(" ").includes(t) : (va.includes(t) || (va.length >= 5 && t.includes(va)))); }); }
 function labelOf(entry){ const c = CURATED.find((x) => x[1] === entry); return c ? c[0] : title(aliases(entry)[0]); }
-function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); if (EA.st && EA.st.stackOnly) eaSave({ terms: watchTerms() }); }
+function saveStack(){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); enrich(); render(); stackSum(); }
 function stackSum(){ $("stackSum").textContent = STK.size ? Array.from(STK).map(labelOf).join(", ") : "Nothing selected yet."; }
 function vname(v){ return String(v || "").toLowerCase().replace(/_/g, " ").trim(); }
 function enrich(){
@@ -1114,7 +1091,7 @@ async function load(auto){
   const map = new Map();
   try {
     const feedP = loadFeeds();
-    if (!SYNC.on) syncLoad(true).then(() => { if (SYNC.on) eaLoad(); });
+    if (!SYNC.on) sentLoad().then(() => { if (SYNC.on) eaLoad(); });
     const site = await siteWindow(days);
     let next;
     if (site){
@@ -1727,7 +1704,7 @@ function saveDealt(id){
   DONE[id] = { t: prev.t || new Date().toISOString(), tk: tk ? tk.value.trim() : "", note: nt ? nt.value.trim() : "", tier: it ? it.tier : prev.tier, prod: it ? prodName(it) : prev.prod };
   if (prev.t) DONE[id].edited = new Date().toISOString();
   saveDone(); syncPut(id); EDIT = null; OPEN.delete(id);
-  toast(id + " saved as dealt with" + (SYNC.on && !SYNC.ro ? " and shared" : ""));
+  toast(id + " saved as dealt with");
   render();
 }
 $("list").addEventListener("click", (e) => {
@@ -1762,8 +1739,6 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && NOC.on && location.hash !== "#noc") nocClose(); });
 $("invFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) onInvFile(f); e.target.value = ""; });
 $("invClear").addEventListener("click", () => { INV = null; try { localStorage.removeItem("sw-vuln-inv"); } catch(x){} buildIdx(); enrich(); F.inv = false; render(); paintInv(); });
-$("eaOn").addEventListener("click", () => { if (EA.st) eaSave({ on: !EA.st.on }); });
-$("eaStack").addEventListener("click", () => { if (EA.st) eaSave({ stackOnly: !EA.st.stackOnly, terms: watchTerms() }); });
 $("eaTest").addEventListener("click", async () => { $("eaTest").disabled = true; try { const j = await syncFetch("POST", "/api/vulnalertcfg", { test: true }); toast("Test email sent to " + j.to.join(", ") + " (" + j.cve + ")"); } catch(e){ toast("Test failed: " + e.message); } $("eaTest").disabled = false; });
 $("expDone").addEventListener("click", () => { const t = JSON.stringify({ v: 1, exported: new Date().toISOString(), done: DONE }, null, 1); copy(t, "Dealt with list copied and downloaded"); download("vuln-dealt-with-" + today() + ".json", t); });
 $("impDone").addEventListener("click", () => $("impFile").click());
@@ -1773,7 +1748,6 @@ $("impFile").addEventListener("change", async (e) => {
     const j = JSON.parse(await f.text()); const inc = j.done || j; let n = 0;
     Object.keys(inc).forEach((id) => { let v = inc[id]; if (typeof v === "string") v = { t: v }; if (!v || !v.t) return; const cur = DONE[id]; if (!cur || String(v.edited || v.t) > String(cur.edited || cur.t)){ DONE[id] = v; n++; } });
     saveDone(); render(); toast(plural(n, "entry") + " imported");
-    if (SYNC.on && !SYNC.ro && n) syncFetch("POST", "/api/vulndone", { items: Object.keys(inc).filter((id) => DONE[id]).map((id) => Object.assign({ id }, DONE[id])) }).catch(() => {});
   } catch(x){ toast("Import failed: " + x.message); }
 });
 $("notify").addEventListener("change", async () => {

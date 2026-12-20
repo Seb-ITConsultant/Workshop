@@ -1,7 +1,7 @@
 // Act now email alerts: which alerts qualify, and the email for one alert.
 const { getAlerts, ticketText, aln } = require("../functions/apiv1.js");
 const { loadFeeds } = require("../functions/vulnfeeds.js");
-const { listDone, listSent, putSent, getCfg, putCfg } = require("./store.js");
+const { listSent, putSent, getCfg, putCfg } = require("./store.js");
 const { mailReady, recipients, sendMail } = require("./mail.js");
 
 const LINUX_V = /^(linux|canonical|ubuntu|debian|redhat|red_hat|suse|opensuse|fedoraproject|fedora|centos|rockylinux|almalinux|gentoo|archlinux|oracle_linux|kernel)$/;
@@ -22,8 +22,14 @@ function stackHit(a, terms) {
     return x.length >= 5 && new RegExp("\\b" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(a.description || "");
   }));
 }
-const DEF = { on: true, stackOnly: false, terms: [], baselined: false };
-async function cfg() { return Object.assign({}, DEF, await getCfg("alerts", {})); }
+// Settings come from app settings only, so nothing chosen on the page is stored on the site.
+// VULN_ALERT_VENDORS: optional comma separated vendor or product names (same style as My stack). Empty = all vendors.
+// VULN_ALERTS_OFF: set to 1 to pause. The vulncfg table only holds an internal "first run done" flag.
+async function cfg() {
+  const terms = String(process.env.VULN_ALERT_VENDORS || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const st = await getCfg("alerts", {});
+  return { on: !/^(1|true|yes)$/i.test(process.env.VULN_ALERTS_OFF || ""), stackOnly: terms.length > 0, terms, baselined: !!st.baselined };
+}
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
 function buildEmail(a, name, site, test) {
@@ -41,8 +47,7 @@ ${test ? `<p style="background:#fef9c3;padding:8px 12px;border-radius:8px;margin
 async function qualifying(c) {
   const w = await getAlerts(7);
   if (!w) return null;
-  const done = await listDone().catch(() => ({}));
-  return w.items.filter((a) => a.tier === "act" && !isLinux(a) && !done[a.cve] && (!c.stackOnly || stackHit(a, c.terms || [])));
+  return w.items.filter((a) => a.tier === "act" && !isLinux(a) && (!c.stackOnly || stackHit(a, c.terms || [])));
 }
 async function names() { try { return (await loadFeeds()).names || {}; } catch (e) { return {}; } }
 
@@ -51,14 +56,14 @@ async function runAlerts(site, max) {
   const to = recipients("VULN_ALERT_TO", "VULN_REPORT_TO");
   if (!mailReady() || !to.length) return { skipped: "Email is not configured yet (ACS_CONNECTION, VULN_MAIL_FROM, VULN_ALERT_TO)" };
   const c = await cfg();
-  if (!c.on) return { skipped: "Email alerts are switched off in Settings" };
+  if (!c.on) return { skipped: "Email alerts are paused (VULN_ALERTS_OFF)" };
   const list = await qualifying(c);
   if (!list) return { skipped: "Alert data is still building" };
   const sent = await listSent();
   const fresh = list.filter((a) => !sent[a.cve]);
   if (!c.baselined) {
     for (const a of fresh) await putSent(a.cve, { t: new Date().toISOString(), baseline: true });
-    await putCfg("alerts", Object.assign({}, c, { baselined: true }));
+    await putCfg("alerts", { baselined: true });
     return { baselined: fresh.length, note: "First run: existing alerts recorded without emailing. Only new ones will be emailed from now on." };
   }
   const nm = await names();

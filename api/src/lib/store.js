@@ -9,27 +9,12 @@ async function table(name) {
 }
 const rk = (s) => String(s).replace(/[\/\\#?\u0000-\u001f]/g, "_").slice(0, 200);
 
-// Dealt-with records, shared by everyone who signs in
-let doneCache = null;
-async function listDone() {
-  if (doneCache && Date.now() - doneCache.t < 15000) return doneCache.data;
-  const t = await table("vulndone");
-  const out = {};
-  for await (const e of t.listEntities({ queryOptions: { filter: "PartitionKey eq 'done'" } })) {
-    try { out[e.rowKey] = JSON.parse(e.data); } catch (x) {}
-  }
-  doneCache = { t: Date.now(), data: out };
-  return out;
-}
-async function putDone(id, rec) {
-  const t = await table("vulndone");
-  await t.upsertEntity({ partitionKey: "done", rowKey: rk(id), data: JSON.stringify(rec) }, "Replace");
-  doneCache = null;
-}
-async function delDone(id) {
-  const t = await table("vulndone");
-  await t.deleteEntity("done", rk(id)).catch(() => {});
-  doneCache = null;
+// Dealt-with notes are kept in each browser only. This removes the table used by an earlier version, once per instance.
+let purged = false;
+async function purgeOldNotes() {
+  if (purged || !process.env.STORAGE_CONNECTION) return;
+  purged = true;
+  try { await TableClient.fromConnectionString(process.env.STORAGE_CONNECTION, "vulndone").deleteTable(); } catch (e) {}
 }
 
 // Source health: last success and last failure per source
@@ -82,4 +67,4 @@ async function putCfg(name, val) {
   const t = await table("vulncfg");
   await t.upsertEntity({ partitionKey: "cfg", rowKey: rk(name), data: JSON.stringify(val) }, "Replace");
 }
-module.exports = { listDone, putDone, delDone, recordHealth, getHealth, listSent, putSent, getCfg, putCfg };
+module.exports = { purgeOldNotes, recordHealth, getHealth, listSent, putSent, getCfg, putCfg };

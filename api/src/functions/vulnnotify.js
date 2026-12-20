@@ -1,11 +1,11 @@
 // POST /api/vulnnotify  -> emails each new ACT NOW alert once. Called every 30 minutes by a GitHub Action.
 //   Needs header x-alert-key matching the VULN_ALERT_KEY app setting.
-// GET/POST /api/vulnalertcfg -> signed-in users: read or change email alert settings, or send a test email.
+// GET /api/vulnalertcfg -> signed-in users: email alert status. POST { test: true } sends a test email.
 const { app } = require("@azure/functions");
 const crypto = require("crypto");
 const LIM = require("../lib/limit.js");
 const { runAlerts, sendTest, cfg, qualifying } = require("../lib/alertmail.js");
-const { putCfg, listSent } = require("../lib/store.js");
+const { listSent } = require("../lib/store.js");
 const { mailReady, recipients } = require("../lib/mail.js");
 
 function safeEq(a, b) { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); }
@@ -50,10 +50,7 @@ app.http("vulnalertcfg", {
         if (!rl.ok) return { status: 429, jsonBody: { error: "Wait " + rl.retry + " seconds before another test" } };
         return { jsonBody: Object.assign({ ok: true }, await sendTest(siteOf(req))) };
       }
-      const c = await cfg();
-      const next = Object.assign({}, c, { on: b.on !== undefined ? !!b.on : c.on, stackOnly: b.stackOnly !== undefined ? !!b.stackOnly : c.stackOnly, terms: Array.isArray(b.terms) ? b.terms.map((x) => String(x).slice(0, 80)).slice(0, 100) : c.terms, by: user });
-      await putCfg("alerts", next);
-      return { jsonBody: { ok: true, on: next.on, stackOnly: next.stackOnly, terms: next.terms } };
+      return { status: 400, jsonBody: { error: "Email alert settings are changed in the Azure app settings (VULN_ALERT_VENDORS, VULN_ALERTS_OFF), not on the page" } };
     } catch (e) { return { status: 502, jsonBody: { error: String(e.message || e).slice(0, 300) } }; }
   }
 });
