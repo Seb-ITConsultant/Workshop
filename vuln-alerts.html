@@ -307,7 +307,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 .adv .cv button.in{border-color:var(--act);color:var(--act)}
 @media(max-width:600px){.adv{grid-template-columns:minmax(0,1fr)}}
 </style>
-<div class="avintro"><b>Early warnings and news not yet in All vendors.</b> From vendors, NCSC, CISA and the security press over the last 45 days. Items with no date, or older than 45 days, aren't included. Not rated, so check the source before acting.</div>
+<div class="avintro"><b>Early warnings and news not yet in All vendors.</b> From vendors, NCSC, CISA and the security press over the <span id="avDays">last 7 days</span> (the same window as All vendors). Items with no date, or older than that, aren't included. Not rated, so check the source before acting.</div>
 <div class="ptbar">
   <div class="f grow"><label for="avQ">Search</label><input id="avQ" type="search" placeholder="Title, CVE, product"></div>
   <button class="chip" id="avGov">NCSC and CISA</button>
@@ -398,7 +398,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 <ul>
 <li>The site's server fetches everything for you and keeps a shared copy, so the page loads fast and the sources are never overloaded.</li>
 <li><b>NVD, KEV and EPSS:</b> rebuilt every 30 minutes. NVD often takes a day or more to score a new CVE, so very new ones can start as LOW until scored.</li>
-<li><b>Vendor, government and news feeds:</b> checked every 30 minutes. Only items from the last 45 days with a date are shown.</li>
+<li><b>Vendor, government and news feeds:</b> checked every 30 minutes. News &amp; warnings shows dated items within the same time window as All vendors (last 7 days by default).</li>
 <li><b>Microsoft:</b> checked every 6 hours (it changes on Patch Tuesday and for out-of-band fixes).</li>
 <li><b>This page:</b> loads the latest copy when you open it or press Refresh, and can refresh itself on a timer (Settings). The time of the last update is shown in the sources line at the top.</li>
 <li>If a source has been failing for over a day, a warning banner says which one, so a quiet feed is never mistaken for no news.</li>
@@ -800,8 +800,14 @@ async function loadFeeds(){
     const ok = ADV.feeds.filter((f) => f.ok).length;
     setSrc("FEEDS", ok ? "ok" : "err", ok + " of " + ADV.feeds.length + " feeds, " + ADV.items.length + " advisories");
     lbStep("feeds", ok ? "ok" : "err", ADV.items.length + " advisories");
-  } catch(e){ setSrc("FEEDS", "err", location.protocol === "file:" ? "needs the website" : "unavailable"); lbStep("feeds", "err", "unavailable"); }
+    FEEDERR = "";
+  } catch(e){
+    FEEDERR = String(e.message || e);
+    setSrc("FEEDS", "err", location.protocol === "file:" ? "needs the website" : "unavailable (" + FEEDERR + ")"); lbStep("feeds", "err", "unavailable");
+    if (!loadFeeds.retried && location.protocol !== "file:"){ loadFeeds.retried = true; setTimeout(() => loadFeeds().then(() => { if (!$("viewV").hidden) avRender(); render(); }), 20000); }
+  }
 }
+let FEEDERR = "";
 function showUsage(u){
   if (!u) return;
   $("usageHint").textContent = u.gb + " GB of the free " + u.limitGb + " GB this month (" + u.pct + "%). Counts the alert data served to everyone. At 80% visitors who are not signed in get ACT NOW only, so the site never goes over.";
@@ -1668,15 +1674,18 @@ function avWhy(a, ids){ if (!(a.cves || []).length) return "No CVE yet"; if (avC
 function avBadge(){
   try {
     const ids = allIds();
-    const wk = Date.now() - 7 * DAY;
+    const days = parseInt($("win").value, 10) || 7;
+    const wk = Date.now() - days * DAY;
     const n = ADV.items.filter((a) => a.date && new Date(a.date).getTime() >= wk && !avCovered(a, ids)).length;
-    $("tabVn").textContent = n ? String(n) : ""; $("tabVn").title = n + " early warnings or news items in the last 7 days";
+    $("tabVn").textContent = n ? String(n) : ""; $("tabVn").title = n + " early warnings or news items in the last " + plural(days, "day");
   } catch(e){}
 }
 function avRender(){
   [["avCve", AV.cve], ["avGov", AV.gov], ["avHit", AV.hit]].forEach(([id, on]) => $(id).classList.toggle("on", on));
   const ids = allIds();
-  const cutD = Date.now() - 45 * DAY;
+  const avDays = parseInt($("win").value, 10) || 7;
+  $("avDays").textContent = avDays === 1 ? "last 24 hours" : "last " + avDays + " days";
+  const cutD = Date.now() - avDays * DAY;
   const visA = (a) => AV.hit || (a.date && new Date(a.date).getTime() >= cutD && !avCovered(a, ids));
   const per = {}; ADV.items.forEach((a) => { if (visA(a)) per[a.src] = (per[a.src] || 0) + 1; });
   const fc = (f) => per[f.id] || 0;
@@ -1687,7 +1696,7 @@ function avRender(){
   $("avHit").textContent = "Show everything";
   const list = ADV.items.filter((a) => (AV.hit || (a.date && new Date(a.date).getTime() >= cutD)) && (!AV.src.size || AV.src.has(a.src)) && (!AV.cve || (a.cves || []).length) && (!AV.gov || a.gov) && (AV.hit || !avCovered(a, ids)) && (!q || (a.title + " " + a.summary + " " + (a.cves || []).join(" ") + " " + a.name).toLowerCase().includes(q)));
   avBadge();
-  $("avProg").textContent = ADV.t ? "Showing " + list.length + " items. Feeds checked " + new Date(ADV.t).toLocaleString("en-GB") + "." : (location.protocol === "file:" ? "Advisory feeds need the website version (they come from the site API)." : "Advisory feeds not loaded yet.");
+  $("avProg").textContent = ADV.t ? "Showing " + list.length + " items. Feeds checked " + new Date(ADV.t).toLocaleString("en-GB") + "." + (FEEDERR || Date.now() - ADV.t > 2 * 3600000 ? " This is a saved copy: the latest feeds could not be loaded" + (FEEDERR ? " (" + FEEDERR + ")" : "") + ". Press Refresh to try again." : "") : (location.protocol === "file:" ? "Advisory feeds need the website version (they come from the site API)." : "Advisory feeds not loaded yet.");
   if (ADV.t) $("avProg").innerHTML = esc($("avProg").textContent).replace(/^Showing (\d+) items/, "<b class=\"resn\">$1</b> <span class=\"rest\">" + (list.length === 1 ? "item" : "items") + "</span>");
   $("avList").innerHTML = list.length ? list.slice(0, 200).map((a) => `<div class="adv"><div><span class="tag ${a.gov ? "kev" : "stack"}">${esc(shortSrc(a))}</span><div class="hint" style="margin-top:4px">${a.date ? esc(dLocal(a.date)) : "Date unknown"}</div>${a.sev ? `<span class="tag ${a.sev === "critical" ? "late" : "soon"}">${esc(a.sev.toUpperCase())}</span>` : ""}<div class="hint" style="margin-top:4px">${esc(avWhy(a, ids))}</div></div>
     <div>${a.nick ? `<span class="nick">${esc(a.nick)}</span> ` : ""}<a class="t" href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="hint">${esc(a.summary)}</div>${(a.cves || []).length ? `<div class="cv">${a.cves.slice(0, 16).map((c) => `<button class="${ids.has(c) ? "in" : ""}" data-cve="${esc(c)}" title="${ids.has(c) ? "Show this alert" : "Not in the current alert window"}">${esc(c)}</button>`).join("")}</div>` : ""}</div></div>`).join("") : `<div class="adv"><span class="hint" style="grid-column:1/-1">Nothing new here: recent advisories are already covered in All vendors.</span></div>`;

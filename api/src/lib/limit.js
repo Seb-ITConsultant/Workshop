@@ -23,7 +23,9 @@ function headers(r) {
 }
 // For the page's own endpoints: generous per visitor limit
 function pageGuard(req, name) {
-  const r = take("page:" + clientIp(req), 240, 180, 1);
+  const ip = clientIp(req);
+  if (!ip || ip === "unknown") return null;
+  const r = take("page:" + ip, 240, 180, 1);
   if (r.ok) return null;
   return { status: 429, headers: Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-store" }, headers(r)), jsonBody: { error: "Too many requests from this address. Try again in " + r.retry + " seconds." } };
 }
