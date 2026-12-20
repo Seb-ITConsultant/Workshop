@@ -1256,7 +1256,8 @@ function renderVendors(){
   VSEL.forEach((v) => { if (!cnt.has(v)) cnt.set(v, 0); });
   const terms = watchTerms();
   const q = $("vq").value.trim().toLowerCase();
-  const w = (v) => terms.some((t) => entryVendor(t, v));
+  const sk = new Set(base.filter((i) => i.stack).map(vkey));
+  const w = (v) => sk.has(v) || terms.some((t) => entryVendor(t, v));
   const list = Array.from(cnt.entries()).filter(([v]) => !q || v.includes(q));
   list.sort((a, b) => (VSEL.has(b[0]) - VSEL.has(a[0])) || (w(b[0]) - w(a[0])) || (b[1] - a[1]) || a[0].localeCompare(b[0]));
   const VCAP = window.innerWidth < 600 ? 16 : 30;
