@@ -89,10 +89,10 @@ details.opts summary{cursor:pointer;font-weight:600}
 </style>
 <div class="bar">
   <div class="f"><label for="win">Window</label>
-    <select id="win"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></div>
-  <div class="f grow"><label for="q">Search</label><input id="q" type="search" placeholder="CVE, vendor, product, ticket, keyword"></div>
+    <select id="win" autocomplete="off"><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7" selected>Last 7 days</option><option value="14">Last 14 days</option><option value="30">Last 30 days</option></select></div>
+  <div class="f grow"><label for="q">Search</label><input id="q" autocomplete="off" type="search" placeholder="CVE, vendor, product, ticket, keyword"></div>
   <div class="f"><label for="sort">Sort</label>
-    <select id="sort"><option value="risk">Highest risk</option><option value="due">Due date</option><option value="new">Newest</option><option value="epss">EPSS</option><option value="cvss">CVSS</option><option value="inv">Most devices</option></select></div>
+    <select id="sort" autocomplete="off"><option value="risk">Highest risk</option><option value="due">Due date</option><option value="new">Newest</option><option value="epss">EPSS</option><option value="cvss">CVSS</option><option value="inv">Most devices</option></select></div>
   <button class="btn pri" id="loadBtn">Refresh</button>
   <button class="btn" id="setBtn" aria-label="Settings" title="Settings">&#9881;<span class="lt"> Settings</span></button>
 </div>
@@ -207,7 +207,7 @@ details.opts summary{cursor:pointer;font-weight:600}
 <div class="health" id="usageWarn" hidden></div>
 <div class="health" id="signedOut" hidden>Your sign-in has expired, so live data and shared notes cannot load. <a href="/.auth/login/aad?post_login_redirect_uri=/vuln-alerts.html">Sign in again</a></div>
 <div class="tiers" id="tiers"></div>
-<div class="cvssbar lvlbar"><div class="lvltop"><label for="lvlMin">Show alerts rated</label><output id="lvlOut" class="lvlout"></output></div><input type="range" id="lvlMin" min="0" max="3" step="1"><div class="lvlticks" data-for="lvlMin"><button type="button" data-lv="0">Low</button><button type="button" data-lv="1">Medium</button><button type="button" data-lv="2">High</button><button type="button" data-lv="3">Act now</button></div>
+<div class="cvssbar lvlbar"><div class="lvltop"><label for="lvlMin">Show alerts rated</label><output id="lvlOut" class="lvlout"></output></div><input type="range" id="lvlMin" autocomplete="off" min="0" max="3" step="1"><div class="lvlticks" data-for="lvlMin"><button type="button" data-lv="0">Low</button><button type="button" data-lv="1">Medium</button><button type="button" data-lv="2">High</button><button type="button" data-lv="3">Act now</button></div>
 <details class="crit"><summary>What the levels mean</summary><ul>
 <li><b style="color:var(--act)">ACT NOW</b>: on the CISA known-exploited list (being attacked now), or CVSS 9+ with an EPSS chance of attack of 50% or more.</li>
 <li><b style="color:var(--high)">HIGH</b>: CVSS 7+, or EPSS 10%+, or mentioned in an NCSC or CISA advisory.</li>
@@ -266,7 +266,7 @@ details.legend summary{cursor:pointer;font-weight:600}
     <button id="csvBtn">Copy CSV</button>
   </div></details>
 </div>
-<div class="vrow"><span class="lbl">Vendors</span><input id="vq" type="search" placeholder="Find vendor" aria-label="Find vendor"><span id="vendors" style="display:contents"></span></div>
+<div class="vrow"><span class="lbl">Vendors</span><input id="vq" autocomplete="off" type="search" placeholder="Find vendor" aria-label="Find vendor"><span id="vendors" style="display:contents"></span></div>
 
 <style>
 .list{display:grid;gap:10px}
@@ -332,7 +332,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 </style>
 <div class="avintro"><b>Early warnings and news not yet in All vendors.</b> From vendors, NCSC, CISA and the security press over the <span id="avDays">last 7 days</span> (the same window as All vendors). Items with no date, or older than that, aren't included. Not rated, so check the source before acting.</div>
 <div class="ptbar">
-  <div class="f grow"><label for="avQ">Search</label><input id="avQ" type="search" placeholder="Title, CVE, product"></div>
+  <div class="f grow"><label for="avQ">Search</label><input id="avQ" autocomplete="off" type="search" placeholder="Title, CVE, product"></div>
   <button class="chip" id="avGov">NCSC and CISA</button>
   <button class="chip" id="avHit">Show all, including covered</button>
   <button class="chip" id="avCve" hidden>Mentions a CVE</button>
@@ -392,13 +392,13 @@ details.legend summary{cursor:pointer;font-weight:600}
 .nokb{padding:8px 14px 4px 22px;font-weight:600;font-size:13px;color:var(--muted)}
 </style>
 <div class="ptbar">
-  <div class="f"><label for="ptMonth">Release</label><select id="ptMonth"></select></div>
-  <div class="f grow"><label for="ptQ">Search</label><input id="ptQ" type="search" placeholder="CVE, product, KB, title"></div>
+  <div class="f"><label for="ptMonth">Release</label><select id="ptMonth" autocomplete="off"></select></div>
+  <div class="f grow"><label for="ptQ">Search</label><input id="ptQ" autocomplete="off" type="search" placeholder="CVE, product, KB, title"></div>
   <details class="menu"><summary class="btn">Share &#9662;</summary><div class="pop"><button id="ptCopy">Copy summary</button><button id="ptMail">Email summary</button></div></details>
 </div>
 <div class="prog" id="ptProg"></div>
 <div class="tiers" id="ptTiles"></div>
-<div class="cvssbar lvlbar"><div class="lvltop"><label for="ptMin">Show updates rated</label><output id="ptMinOut" class="lvlout"></output></div><input type="range" id="ptMin" min="0" max="3" step="1"><div class="lvlticks" data-for="ptMin"><button type="button" data-lv="0">Low</button><button type="button" data-lv="1">Medium</button><button type="button" data-lv="2">High</button><button type="button" data-lv="3">Act now</button></div>
+<div class="cvssbar lvlbar"><div class="lvltop"><label for="ptMin">Show updates rated</label><output id="ptMinOut" class="lvlout"></output></div><input type="range" id="ptMin" autocomplete="off" min="0" max="3" step="1"><div class="lvlticks" data-for="ptMin"><button type="button" data-lv="0">Low</button><button type="button" data-lv="1">Medium</button><button type="button" data-lv="2">High</button><button type="button" data-lv="3">Act now</button></div>
 <details class="crit"><summary>What the levels mean</summary><ul>
 <li><b style="color:var(--act)">ACT NOW</b>: Microsoft says it is being exploited in the wild.</li>
 <li><b style="color:var(--high)">HIGH</b>: Microsoft rates it Critical, or says exploitation is more likely, or it is publicly disclosed, or CVSS is 8 or more.</li>
@@ -1955,6 +1955,13 @@ $("stDone").addEventListener("click", () => { $("stackSheet").hidden = true; });
 $("stackSheet").addEventListener("click", (e) => { if (e.target.id === "stackSheet") $("stackSheet").hidden = true; });
 
 /* init */
+function resetView(){
+  $("q").value = ""; $("vq").value = "";
+  F.tiers = new Set(["act"]); F.nw = F.due = F.inv = F.stack = F.kev = F.fix = false;
+  VSEL.clear(); VMORE = false; shown = PAGE;
+  PT.min = 3; PT.ex = PT.crit = PT.dis = PT.stp = false;
+}
+window.addEventListener("pageshow", (e) => { if (e.persisted){ resetView(); try { render(); } catch(x){} try { if (PT.loaded) ptRender(); } catch(x){} } });
 $("watch").value = LS.get("sw-vuln-watch", DEF_STACK);
 STK = new Set($("watch").value.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean));
 if (!LS.get("sw-vuln-stk2", "")){ LS.set("sw-vuln-stk2", "1"); const n0 = STK.size; DEF_STACK.split(",").map((x) => x.trim()).forEach((x) => STK.add(x)); if (STK.size !== n0){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); } }
