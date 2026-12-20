@@ -1294,7 +1294,8 @@ function renderVendors(){
   if (terms.length && !mineOnly) h += `<button class="chip ghost" data-vstack="1">Filter to my stack</button>`;
   if (terms.length && !q){
     const all = new Set(Array.from(cnt.keys()));
-    const quiet = terms.filter((t) => !Array.from(all).some((v) => entryVendor(t, v))).map(labelOf);
+    const prodHit = (t) => base.some((i) => i.stack && (i.prods || []).map((x) => x.product).concat([i.product]).some((pr) => aliases(t).some((al) => al.length >= 4 && String(pr || "").toLowerCase().replace(/_/g, " ").includes(al))));
+    const quiet = terms.filter((t) => !Array.from(all).some((v) => entryVendor(t, v)) && !prodHit(t)).map(labelOf);
     if (quiet.length) h += `<div class="vquiet hint">Nothing in this view for: ${esc(quiet.join(", "))}.</div>`;
   }
   $("vendors").innerHTML = h || `<span class="hint">No vendors in this view</span>`;
