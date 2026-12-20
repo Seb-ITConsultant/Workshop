@@ -1428,45 +1428,40 @@ function render(){
 /* ticket text */
 function ticket(it){
   const t = tierOf(it.tier);
-  const L = [];
   const prods = it.prods || [];
-  const prod = prods.length ? prods.map((p) => title(p.vendor) + " " + title(p.product)).slice(0, 6).join(", ") : prodName(it);
-  L.push("VULNERABILITY ALERT: " + it.id + (nick(it.id) ? " (" + nick(it.id) + ")" : ""));
-  L.push("Rating: " + t.n + " (suggested priority " + t.p + ")" + (it.stack ? ", matches our stack watchlist" : ""));
-  L.push("Product: " + prod);
-  if (it.due) L.push("SLA: " + (it.due.late ? "OVERDUE by " + plural(-it.due.days, "day") : "due " + dLocal(it.kev.due) + " (" + plural(it.due.days, "day") + " left)"));
-  L.push("", "SUMMARY", it.desc || "No description yet.", "", "RISK");
-  L.push("CVSS: " + (it.cvss && it.cvss.s != null ? it.cvss.s + " " + (it.cvss.sev || "") + " (" + it.cvss.ver + ")" : "not yet scored"));
-  if (it.cvss && it.cvss.v) L.push("Vector: " + it.cvss.v);
-  L.push("EPSS: " + (it.epss ? pct(it.epss.e) + " chance of exploitation in 30 days (percentile " + pct(it.epss.p) + ")" : "n/a"));
-  if (it.kev){
-    L.push("Known exploited (CISA KEV): YES, added " + dLocal(it.kev.added) + (it.kev.due ? ", remediation due " + dLocal(it.kev.due) : ""));
-    if (it.kev.rw) L.push("Known ransomware use: YES");
-  } else L.push("Known exploited (CISA KEV): No");
-  if (it.cwe) L.push("Weakness: " + it.cwe);
-  L.push("Published: " + dLocal(it.pub));
-  if (it.inv){
-    L.push("", "OUR INVENTORY");
-    if (it.inv.c.length) L.push("Affected (" + it.inv.c.length + "): " + it.inv.c.slice(0, 60).join(", ") + (it.inv.c.length > 60 ? " +" + (it.inv.c.length - 60) + " more" : ""));
-    if (it.inv.p.length) L.push("Possibly affected, verify version (" + it.inv.p.length + "): " + it.inv.p.slice(0, 60).join(", ") + (it.inv.p.length > 60 ? " +" + (it.inv.p.length - 60) + " more" : ""));
-    if (it.inv.ok) L.push("Already on a fixed version: " + plural(it.inv.ok, "device"));
-  }
-  L.push("", "REMEDIATION");
-  if (it.kev && it.kev.action) L.push("Required action: " + it.kev.action);
+  const prod = prods.length ? Array.from(new Set(prods.map((p) => title(p.vendor) + " " + title(p.product)))).slice(0, 6).join(", ") : prodName(it);
+  const HR = "----------------------------------------";
+  const L = [t.n + " (" + t.p + "): " + it.id + (nick(it.id) ? " \"" + nick(it.id) + "\"" : ""), prod, HR, ""];
+  L.push("AT A GLANCE");
+  L.push("- Priority: " + t.p + ", " + t.n + (it.stack ? " (in our stack)" : ""));
+  L.push("- Exploited: " + (it.kev ? "YES, on the CISA exploited list since " + dLocal(it.kev.added) + (it.kev.rw ? ", used by ransomware" : "") : "not known to be"));
+  if (it.kev && it.kev.due) L.push("- Fix by: " + dLocal(it.kev.due) + (it.due && it.due.late ? " (OVERDUE by " + plural(-it.due.days, "day") + ")" : it.due ? " (" + plural(it.due.days, "day") + " left)" : ""));
+  L.push("- Severity: " + (it.cvss && it.cvss.s != null ? "CVSS " + it.cvss.s + (it.cvss.sev ? " " + it.cvss.sev : "") : "not yet scored"));
+  if (it.epss) L.push("- Likely to be exploited: " + pct(it.epss.e) + " chance in the next 30 days");
+  L.push("- Published: " + dLocal(it.pub));
+  L.push("", "WHAT TO DO");
+  let n = 1;
+  L.push(n++ + ". Find affected devices" + (it.inv && it.inv.c.length ? " (" + plural(it.inv.c.length, "device") + " listed below)" : "") + ".");
+  L.push(n++ + ". Apply the vendor fix" + (it.kev && it.kev.due ? " by " + dLocal(it.kev.due) : "") + " (links at the bottom).");
+  L.push(n++ + ". Check the fixed version is installed, record the devices, then close.");
+  if (it.kev && it.kev.action) L.push("CISA guidance: " + String(it.kev.action).trim());
+  L.push("", "WHAT IT IS", it.desc || "No description yet.");
   const rg = prods.filter((p) => p.ranges.length).slice(0, 8);
-  if (rg.length){ L.push("Affected versions:"); rg.forEach((p) => L.push("- " + title(p.vendor) + " " + title(p.product) + ": " + p.ranges.join("; "))); }
-  if (it.fixes.length){ L.push("Patches and advisories:"); it.fixes.slice(0, 8).forEach((r) => L.push("- " + r.url)); }
-  else L.push("No tagged patch link yet, check the vendor advisory.");
-  L.push("NVD: https://nvd.nist.gov/vuln/detail/" + it.id);
-  if (it.adv){ L.push("Advisories:"); it.adv.forEach((a) => L.push("- " + a.name + ": " + a.title + " " + a.link)); }
+  if (rg.length){ L.push("", "AFFECTED VERSIONS"); rg.forEach((p) => L.push("- " + title(p.vendor) + " " + title(p.product) + ": " + p.ranges.join("; "))); }
+  if (it.inv && (it.inv.c.length || it.inv.p.length || it.inv.ok)){
+    L.push("", "OUR DEVICES");
+    if (it.inv.c.length) L.push("- Affected (" + it.inv.c.length + "): " + it.inv.c.slice(0, 60).join(", ") + (it.inv.c.length > 60 ? " +" + (it.inv.c.length - 60) + " more" : ""));
+    if (it.inv.p.length) L.push("- Check the version (" + it.inv.p.length + "): " + it.inv.p.slice(0, 60).join(", ") + (it.inv.p.length > 60 ? " +" + (it.inv.p.length - 60) + " more" : ""));
+    if (it.inv.ok) L.push("- Already fixed: " + plural(it.inv.ok, "device"));
+  }
   const dn = DONE[it.id];
-  if (dn){ L.push("", "STATUS", "Dealt with " + dLocal(dn.t) + (dn.tk ? ", ticket " + dn.tk : "")); if (dn.note) L.push("Notes: " + dn.note); }
-  L.push("", "SUGGESTED TICKET STEPS");
-  L.push("1. Identify affected assets and versions across managed estates");
-  L.push("2. Apply the vendor patch or mitigation above" + (it.kev && it.kev.due ? " before " + dLocal(it.kev.due) : ""));
-  L.push("3. Verify the fixed version is installed and the service is healthy");
-  L.push("4. Record affected sites and evidence, then close");
-  L.push("", "Generated by Vulnerability Alerts, " + new Date().toLocaleString("en-GB") + ". Sources: CISA KEV, NIST NVD, FIRST EPSS.");
+  if (dn){ L.push("", "STATUS", "Dealt with " + dLocal(dn.t) + (dn.tk ? ", ticket " + dn.tk : "") + (dn.note ? ". " + dn.note : "")); }
+  L.push("", "LINKS");
+  if (it.fixes.length) it.fixes.slice(0, 6).forEach((r) => L.push("- Fix or advisory: " + r.url));
+  else L.push("- No patch link tagged yet, check the vendor advisory.");
+  if (it.adv) it.adv.slice(0, 4).forEach((a) => L.push("- " + a.name + ": " + a.link));
+  L.push("- Full record (NVD): https://nvd.nist.gov/vuln/detail/" + it.id);
+  L.push("", HR, "From Vulnerability Alerts, " + new Date().toLocaleString("en-GB") + ". Sources: CISA KEV, NIST NVD, FIRST EPSS.");
   return L.join("\n");
 }
 function subj(it){ return "[" + tierOf(it.tier).n + "] " + it.id + (nick(it.id) ? " " + nick(it.id) : "") + " " + prodName(it) + (it.kev ? " (actively exploited)" : ""); }
@@ -1713,16 +1708,32 @@ function ptTicket(i){
   const top = rs.reduce((m, r) => Math.max(m, ptLvl(r)), 0); const t = tierOf(PTL[top]);
   const ex = rs.filter((r) => r.ex).length, names = Array.from(new Set(rs.map((r) => nick(r.id)).filter(Boolean)));
   const subject = "[" + t.n + "] Microsoft " + g.f + " updates, Patch Tuesday " + PT.id + (ex ? ": " + ex + " exploited" : "") + (names.length ? " (" + names.join(", ") + ")" : "");
-  const L = ["Deploy Microsoft security updates for " + g.f + " from Patch Tuesday " + PT.id + ".", "", "Priority: " + t.p + " (" + t.n + ")", "Exploited: " + ex + " | Critical: " + rs.filter((r) => r.sev === "Critical").length + " | Publicly disclosed: " + rs.filter((r) => r.pd).length + " | CVEs: " + rs.length, ""];
-  const live = g.kbs.filter((k) => !k.supBy);
-  if (live.length){ L.push("UPDATES TO DEPLOY"); live.sort((a, b) => b.ex - a.ex).forEach((k) => L.push("  " + k.kb + ": " + ptShort(k.short, 6) + (k.rs === "Yes" ? " (restart needed)" : "") + (k.sup.size ? " (replaces " + Array.from(k.sup).slice(0, 3).join(", ") + ")" : "") + "\n    " + (k.url || "https://support.microsoft.com/help/" + k.kb.slice(2)))); L.push(""); }
-  const sb = g.kbs.filter((k) => k.supBy); if (sb.length){ L.push("SUPERSEDED THIS MONTH (deploy the newer update instead)"); sb.forEach((k) => L.push("  " + k.kb + " replaced by " + k.supBy)); L.push(""); }
-  L.push("VULNERABILITIES FIXED");
-  rs.forEach((r) => L.push("  " + r.id + (nick(r.id) ? " (" + nick(r.id) + ")" : "") + " [" + tierOf(PTL[ptLvl(r)]).n + "] " + (r.sev || "") + (r.cvss ? " CVSS " + r.cvss : "") + (r.ex ? " EXPLOITED" : "") + (r.pd ? " DISCLOSED" : "") + "\n    " + r.title));
+  const HR = "----------------------------------------";
+  const live = g.kbs.filter((k) => !k.supBy).sort((a, b) => b.ex - a.ex);
   const st = rs.filter((r) => r.steps);
-  if (st.length){ L.push("", "EXTRA STEPS (the update alone is not enough)"); st.forEach((r) => { const s = r.steps; L.push("  " + r.id + ":"); (s.faq || []).concat(s.mit || [], s.wk || []).slice(0, 6).forEach((y) => L.push("    - " + String(y).replace(/\s+/g, " ").slice(0, 400))); (s.fix || []).forEach((f) => L.push("    - " + f.t + (f.u ? " " + f.u : ""))); L.push("    https://msrc.microsoft.com/update-guide/vulnerability/" + r.id); }); }
-  if (g.loose.length){ L.push("", "NO KB (fixed by the service, a product update or manual steps)"); g.loose.forEach((r) => L.push("  " + r.id + " https://msrc.microsoft.com/update-guide/vulnerability/" + r.id)); }
-  L.push("", "Source: " + (PT.src === "msrc" ? "Microsoft Security Response Center" : "NIST NVD and CISA KEV") + ". https://msrc.microsoft.com/update-guide");
+  const L = [t.n + " (" + t.p + "): Microsoft " + g.f + " updates", "Patch Tuesday " + PT.id, HR, ""];
+  L.push("AT A GLANCE");
+  L.push("- Priority: " + t.p + ", " + t.n);
+  L.push("- Vulnerabilities fixed: " + rs.length + (ex ? " (" + ex + " exploited)" : "") + (names.length ? ", including " + names.join(", ") : ""));
+  L.push("- Critical: " + rs.filter((r) => r.sev === "Critical").length + ", publicly disclosed: " + rs.filter((r) => r.pd).length);
+  L.push("- Updates to deploy: " + live.length + (live.some((k) => k.rs === "Yes") ? " (restart needed)" : ""));
+  if (st.length) L.push("- Extra steps needed: yes, see below");
+  L.push("", "WHAT TO DO");
+  let n = 1;
+  if (live.length) L.push(n++ + ". Deploy the updates below to the matching devices.");
+  if (st.length) L.push(n++ + ". Complete the extra steps below, the update alone is not enough.");
+  if (g.loose.length) L.push(n++ + ". Check the items with no KB (fixed by the service or a product update).");
+  L.push(n++ + ". Check the updates installed and devices restarted, then close.");
+  if (live.length){ L.push("", "UPDATES TO DEPLOY"); live.forEach((k) => L.push("- " + k.kb + ": " + ptShort(k.short, 6) + (k.rs === "Yes" ? " (restart)" : "") + (k.sup.size ? ", replaces " + Array.from(k.sup).slice(0, 3).join(", ") : ""))); }
+  const sb = g.kbs.filter((k) => k.supBy); if (sb.length){ L.push("", "SKIP THESE (replaced this month)"); sb.forEach((k) => L.push("- " + k.kb + ", use " + k.supBy + " instead")); }
+  L.push("", "VULNERABILITIES FIXED");
+  rs.forEach((r) => L.push("- " + r.id + (nick(r.id) ? " \"" + nick(r.id) + "\"" : "") + ": " + r.title + " (" + [tierOf(PTL[ptLvl(r)]).n, r.sev, r.cvss ? "CVSS " + r.cvss : "", r.ex ? "EXPLOITED" : "", r.pd ? "disclosed" : ""].filter(Boolean).join(", ") + ")"));
+  if (st.length){ L.push("", "EXTRA STEPS"); st.forEach((r) => { const s = r.steps; L.push(r.id + ":"); (s.mit || []).concat(s.wk || [], s.faq || []).slice(0, 5).forEach((y) => L.push("- " + String(y).replace(/\s+/g, " ").slice(0, 400))); (s.fix || []).forEach((f) => L.push("- " + f.t)); L.push(""); }); L.pop(); }
+  if (g.loose.length){ L.push("", "NO KB"); g.loose.forEach((r) => L.push("- " + r.id + ": " + r.title)); }
+  L.push("", "LINKS");
+  live.slice(0, 8).forEach((k) => L.push("- " + k.kb + ": " + (k.url || "https://support.microsoft.com/help/" + k.kb.slice(2))));
+  rs.slice(0, 8).forEach((r) => L.push("- " + r.id + ": https://msrc.microsoft.com/update-guide/vulnerability/" + r.id));
+  L.push("", HR, "From Vulnerability Alerts. Source: " + (PT.src === "msrc" ? "Microsoft Security Response Center" : "NIST NVD and CISA KEV") + ".");
   return { subject, body: L.join("\n") };
 }
 document.addEventListener("click", (e) => {
