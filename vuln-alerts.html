@@ -1602,7 +1602,7 @@ function parseCvrf(doc){
 }
 async function ptLoad(){
   const mo = ptMonths().find((x) => x.id === $("ptMonth").value) || ptMonths()[0];
-  PT.id = mo.id; PT.rows = []; PT.loaded = true;
+  PT.id = mo.id; PT.rows = []; PT.loaded = true; PT.busy = true;
   $("ptProg").innerHTML = busy("Loading " + mo.id + " Patch Tuesday from Microsoft...");
   ptRender();
   try {
@@ -1629,6 +1629,7 @@ async function ptLoad(){
       $("ptProg").textContent = mo.id + ": " + PT.rows.length + " Microsoft CVEs from NVD. Severity estimated from CVSS, exploited taken from CISA KEV. Open each CVE for its KB.";
     } catch(x){ $("ptProg").textContent = "Could not load " + mo.id + ": " + x.message; }
   }
+  PT.busy = false;
   ptRender();
 }
 function ptFiltered(){
@@ -1694,6 +1695,7 @@ function ptRender(){
   $("ptFiltHint").innerHTML = esc($("ptFiltHint").textContent).replace(/^Showing (\d+) of (\d+) CVEs/, "<b class=\"resn\">$1</b> <span class=\"rest\">of $2 CVEs</span>");
   const kbNote = PT.src === "nvd" ? `<div class="kb"><span class="hint" style="grid-column:1/-1">KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE.</span></div>` : "";
   $("ptKbs").innerHTML = grps.length ? kbNote + grps.map((g) => `<details class="grp"><summary><b>${esc(g.f)}</b>${nicks(rows.filter((r) => g.ids.has(r.id)))}<span class="hint">${g.kbs.length ? plural(g.kbs.length, "update") + " &middot; " : ""}${plural(g.ids.size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}${g.stp ? `<span class="tag stp">EXTRA STEPS</span>` : ""}</summary>${g.kbs.slice().sort((x, y) => (!!x.supBy - !!y.supBy) || (y.ex - x.ex)).map(kbRow).join("")}${g.loose.length ? `${g.kbs.length || PT.src !== "nvd" ? `<div class="nokb">No KB: fixed by the service, a product update or manual steps</div>` : ""}<div class="cvl" style="padding-left:22px">${g.loose.map(cvLine).join("")}</div>` : ""}</details>`).join("") : `<div class="pr hint">${PT.loaded ? "Nothing matches this filter." : "Open this tab to load the latest release."}</div>`;
+  if (PT.busy){ $("ptFiltHint").textContent = ""; $("ptKbs").innerHTML = `<div class="empty">Updates will appear here once Microsoft\u2019s data has loaded.</div>`; }
 }
 function ptText(){
   const rows = ptFiltered(); const kbs = ptKbs(rows);
