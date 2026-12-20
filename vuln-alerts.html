@@ -1387,7 +1387,7 @@ function card(it){
       <div class="hint mono">${it.cvss ? esc("CVSS " + it.cvss.ver + " " + (it.cvss.v || "")) : "No CVSS yet"}${it.cwe ? " &middot; " + esc(it.cwe) : ""}${it.epss ? " &middot; EPSS percentile " + pct(it.epss.p) : ""}</div>
     </div></details>
     ${EDIT === it.id ? doneForm(it) : ""}
-    <div class="act"><button class="btn" data-mail="${id}">Email ticket</button><button class="btn" data-copy="${id}">Copy ticket text</button>
+    <div class="act"><button class="btn" data-mail="${id}">Email details</button><button class="btn" data-copy="${id}">Copy details</button>
       ${dn ? `<button class="btn" data-edit="${id}">Edit ticket and notes</button><button class="btn" data-undo="${id}">Mark open again</button>${OPEN.has(it.id) ? `<button class="btn" data-expand="${id}">Collapse</button>` : ""}` : (EDIT === it.id ? "" : `<button class="btn pri" data-edit="${id}">Mark dealt with</button>`)}
     </div>
   </article>`;
@@ -1728,7 +1728,7 @@ function ptTicket(i){
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-ptmail],[data-ptcopy]"); if (!b) return;
   const tk = ptTicket(+(b.dataset.ptmail || b.dataset.ptcopy)); if (!tk) return;
-  if (b.dataset.ptmail !== undefined) mail(tk.subject, tk.body); else copy(tk.subject + "\n\n" + tk.body, "Ticket text copied");
+  if (b.dataset.ptmail !== undefined) mail(tk.subject, tk.body); else copy(tk.subject + "\n\n" + tk.body, "Details copied");
 });
 function ptRender(){
   const all = PT.rows;
@@ -1753,7 +1753,7 @@ function ptRender(){
   $("ptFiltHint").innerHTML = esc($("ptFiltHint").textContent).replace(/^Showing (\d+) of (\d+) CVEs/, "<b class=\"resn\">$1</b> <span class=\"rest\">of $2 CVEs</span>");
   const kbNote = PT.src === "nvd" ? `<div class="kb"><span class="hint" style="grid-column:1/-1">KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE.</span></div>` : "";
   PTG = grps.map((g) => ({ g, rows: rows.filter((r) => g.ids.has(r.id)) }));
-  $("ptKbs").innerHTML = grps.length ? kbNote + grps.map((g, gi) => `<details class="grp"><summary><b>${esc(g.f)}</b>${nicks(rows.filter((r) => g.ids.has(r.id)))}<span class="hint">${g.kbs.length ? plural(g.kbs.length, "update") + " &middot; " : ""}${plural(g.ids.size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}${g.stp ? `<span class="tag stp">EXTRA STEPS</span>` : ""}</summary><div class="act ptact"><button class="btn" data-ptmail="${gi}">Email ticket</button><button class="btn" data-ptcopy="${gi}">Copy ticket text</button></div>${g.kbs.slice().sort((x, y) => (!!x.supBy - !!y.supBy) || (y.ex - x.ex)).map(kbRow).join("")}${g.loose.length ? `${g.kbs.length || PT.src !== "nvd" ? `<div class="nokb">No KB: fixed by the service, a product update or manual steps</div>` : ""}<div class="cvl" style="padding-left:22px">${g.loose.map(cvLine).join("")}</div>` : ""}</details>`).join("") : `<div class="pr hint">${PT.loaded ? "Nothing matches this filter." : "Open this tab to load the latest release."}</div>`;
+  $("ptKbs").innerHTML = grps.length ? kbNote + grps.map((g, gi) => `<details class="grp"><summary><b>${esc(g.f)}</b>${nicks(rows.filter((r) => g.ids.has(r.id)))}<span class="hint">${g.kbs.length ? plural(g.kbs.length, "update") + " &middot; " : ""}${plural(g.ids.size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}${g.stp ? `<span class="tag stp">EXTRA STEPS</span>` : ""}</summary><div class="act ptact"><button class="btn" data-ptmail="${gi}">Email details</button><button class="btn" data-ptcopy="${gi}">Copy details</button></div>${g.kbs.slice().sort((x, y) => (!!x.supBy - !!y.supBy) || (y.ex - x.ex)).map(kbRow).join("")}${g.loose.length ? `${g.kbs.length || PT.src !== "nvd" ? `<div class="nokb">No KB: fixed by the service, a product update or manual steps</div>` : ""}<div class="cvl" style="padding-left:22px">${g.loose.map(cvLine).join("")}</div>` : ""}</details>`).join("") : `<div class="pr hint">${PT.loaded ? "Nothing matches this filter." : "Open this tab to load the latest release."}</div>`;
   if (PT.busy){ $("ptFiltHint").textContent = ""; $("ptKbs").innerHTML = `<div class="empty">Updates will appear here once Microsoft\u2019s data has loaded.</div>`; }
 }
 function ptText(){
@@ -1862,7 +1862,7 @@ $("list").addEventListener("click", (e) => {
   if (d.expand){ OPEN.has(d.expand) ? OPEN.delete(d.expand) : OPEN.add(d.expand); render(); return; }
   const id = d.mail || d.copy; if (!id) return;
   const it = items.find((i) => i.id === id); if (!it) return;
-  if (d.mail) mail(subj(it), ticket(it)); else copy(subj(it) + "\n\n" + ticket(it), "Ticket text copied");
+  if (d.mail) mail(subj(it), ticket(it)); else copy(subj(it) + "\n\n" + ticket(it), "Details copied");
 });
 $("list").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.id && e.target.id.startsWith("tk_")){ e.preventDefault(); saveDealt(e.target.id.slice(3)); } });
 $("digestBtn").addEventListener("click", () => { const d = digest(); if (d) mail(d.s, d.b); });

@@ -111,7 +111,7 @@ td code{white-space:nowrap}
 </table></div>
 
 <div class="ep"><span class="m">GET</span><code>/api/v1/alerts/{CVE}</code></div>
-<p>One alert with full detail plus a ready-made ticket (<code>ticket.subject</code> and <code>ticket.body</code>), the same text as the Email ticket button. Add <code>?format=text</code> to get just the ticket as plain text. Looks back 30 days.</p>
+<p>One alert with full detail plus a ready-made ticket (<code>ticket.subject</code> and <code>ticket.body</code>), the same text as the Email details button. Add <code>?format=text</code> to get just the ticket as plain text. Looks back 30 days.</p>
 
 <div class="ep"><span class="m">GET</span><code>/api/v1/digest</code></div>
 <p>A short summary of the top priority alerts, ready to email or post. Takes the same filters as <code>/alerts</code>; defaults to <code>rating=act_now,high</code>, 20 items. Returns <code>{ subject, body, count }</code>, or plain text with <code>format=text</code>.</p>
