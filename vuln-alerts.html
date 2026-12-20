@@ -131,6 +131,17 @@ details.opts summary{cursor:pointer;font-weight:600}
 .tiers.sel .tier:not(.on),#tiers.sel .tier:not(.on){opacity:.5}
 .cvssbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 10px}
 .crit{flex-basis:100%;font-size:13px}
+.lvlbar{display:block;--lc:var(--act);--p:100%}
+.lvltop{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cvssbar .lvlout{font:700 14px "JetBrains Mono",monospace;color:var(--lt,#fff);background:var(--lc);border-radius:999px;padding:5px 12px;min-width:0;letter-spacing:.02em}
+.lvlbar input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:10px;margin:18px 0 8px;border-radius:999px;background:linear-gradient(to right,var(--lc) var(--p),var(--line) var(--p));cursor:pointer}
+.lvlbar input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--lc);border:4px solid var(--card);box-shadow:0 0 0 1.5px var(--lc),0 1px 4px rgba(0,0,0,.25)}
+.lvlbar input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--lc);border:4px solid var(--card);box-shadow:0 0 0 1.5px var(--lc)}
+.lvlbar input[type=range]::-moz-range-track{background:transparent}
+.lvlticks{display:flex;justify-content:space-between;margin:0 -4px}
+.lvlticks button{background:none;border:0;padding:4px;font-family:inherit;font-size:12px;font-weight:600;color:var(--mute);cursor:pointer}
+.lvlticks button.in{color:var(--tc)}
+.lvlticks button.at{text-decoration:underline;text-underline-offset:3px}
 .crit summary{cursor:pointer;color:var(--accent);font-weight:600;padding:2px 0}
 .crit ul{margin:6px 0;padding-left:18px}
 .crit li{margin:4px 0;line-height:1.45}
@@ -196,7 +207,7 @@ details.opts summary{cursor:pointer;font-weight:600}
 <div class="health" id="usageWarn" hidden></div>
 <div class="health" id="signedOut" hidden>Your sign-in has expired, so live data and shared notes cannot load. <a href="/.auth/login/aad?post_login_redirect_uri=/vuln-alerts.html">Sign in again</a></div>
 <div class="tiers" id="tiers"></div>
-<div class="cvssbar"><label for="lvlMin">Minimum level</label><input type="range" id="lvlMin" min="0" max="3" step="1"><output id="lvlOut" style="font-size:15px;min-width:9em"></output>
+<div class="cvssbar lvlbar"><div class="lvltop"><label for="lvlMin">Show alerts rated</label><output id="lvlOut" class="lvlout"></output></div><input type="range" id="lvlMin" min="0" max="3" step="1"><div class="lvlticks" data-for="lvlMin"><button type="button" data-lv="0">Low</button><button type="button" data-lv="1">Medium</button><button type="button" data-lv="2">High</button><button type="button" data-lv="3">Act now</button></div>
 <details class="crit"><summary>What the levels mean</summary><ul>
 <li><b style="color:var(--act)">ACT NOW</b>: on the CISA known-exploited list (being attacked now), or CVSS 9+ with an EPSS chance of attack of 50% or more.</li>
 <li><b style="color:var(--high)">HIGH</b>: CVSS 7+, or EPSS 10%+, or mentioned in an NCSC or CISA advisory.</li>
@@ -387,7 +398,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 </div>
 <div class="prog" id="ptProg"></div>
 <div class="tiers" id="ptTiles"></div>
-<div class="cvssbar"><label for="ptMin">Minimum level</label><input type="range" id="ptMin" min="0" max="3" step="1"><output id="ptMinOut" style="font-size:15px;min-width:9em"></output>
+<div class="cvssbar lvlbar"><div class="lvltop"><label for="ptMin">Show updates rated</label><output id="ptMinOut" class="lvlout"></output></div><input type="range" id="ptMin" min="0" max="3" step="1"><div class="lvlticks" data-for="ptMin"><button type="button" data-lv="0">Low</button><button type="button" data-lv="1">Medium</button><button type="button" data-lv="2">High</button><button type="button" data-lv="3">Act now</button></div>
 <details class="crit"><summary>What the levels mean</summary><ul>
 <li><b style="color:var(--act)">ACT NOW</b>: Microsoft says it is being exploited in the wild.</li>
 <li><b style="color:var(--high)">HIGH</b>: Microsoft rates it Critical, or says exploitation is more likely, or it is publicly disclosed, or CVSS is 8 or more.</li>
@@ -663,6 +674,18 @@ paintTheme();
 /* helpers */
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\u0022": "&quot;", "\u0027": "&#39;" };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>\u0022\u0027]/g, (c) => ESC[c]); }
+function paintLvl(inp, out, v, noun){
+  const bar = $(inp).closest(".lvlbar");
+  const LBL = ["Everything", "MEDIUM and above", "HIGH and ACT NOW", "ACT NOW only"];
+  const lc = v < 0 ? "var(--low)" : tierOf(LVL[Math.max(v, 0)]).c;
+  bar.style.setProperty("--lc", lc);
+  bar.style.setProperty("--lt", v === 1 ? "#2b2100" : "#fff");
+  bar.style.setProperty("--p", (v < 0 ? 0 : v / 3 * 100) + "%");
+  $(out).textContent = v < 0 ? "Custom mix" : LBL[v];
+  $(out).title = v < 0 ? "Chosen with the tier boxes above" : "Showing " + noun + " rated " + LBL[v].toLowerCase();
+  bar.querySelectorAll(".lvlticks button").forEach((b) => { const i = +b.dataset.lv; b.classList.toggle("in", v >= 0 && i >= v); b.classList.toggle("at", i === v); b.style.setProperty("--tc", tierOf(LVL[i]).c); });
+}
+document.addEventListener("click", (e) => { const b = e.target.closest(".lvlticks button"); if (!b) return; const r = $(b.parentNode.dataset.for); r.value = b.dataset.lv; r.dispatchEvent(new Event("input")); });
 function busy(t){ return `<div class="busy" role="status"><span class="spin"></span><span>${esc(t)}</span></div>`; }
 function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -1260,8 +1283,7 @@ function renderTiers(){
   const v = !F.tiers.size ? 0 : contig ? lo : -1;
   $("lvlMin").value = v < 0 ? lo : v;
   const ti = v > 0 ? tierOf(LVL[v]) : null;
-  $("lvlOut").textContent = v < 0 ? "Custom" : v === 0 ? "All levels" : ti.n + (v < 3 ? " and above" : " only");
-  $("lvlOut").style.color = ti ? ti.c : "";
+  paintLvl("lvlMin", "lvlOut", v, "alerts");
   $("tiers").innerHTML = TIERS.map((t) => {
     const all = items.filter((i) => i.tier === t.k && (F.linux || !i.linux));
     const n = all.filter((i) => !DONE[i.id]).length, d = all.length - n;
@@ -1692,7 +1714,7 @@ function ptRender(){
   const kbs = ptKbs(rows);
   const fl = [PT.ex && "exploited", PT.crit && "critical", PT.dis && "publicly disclosed", PT.stp && "need extra steps"].filter(Boolean);
   const lt = tierOf(PTL[PT.min]);
-  $("ptMin").value = PT.min; $("ptMinOut").textContent = PT.min ? lt.n + (PT.min < 3 ? " and above" : " only") : "All levels"; $("ptMinOut").style.color = PT.min ? lt.c : "";
+  $("ptMin").value = PT.min; paintLvl("ptMin", "ptMinOut", PT.min, "updates");
   $("ptFiltHint").textContent = "Showing " + rows.length + " of " + PT.rows.length + " CVEs" + (fl.length ? " that are " + fl.join(" or ") : "") + (PT.min ? (fl.length ? ", and " : " at ") + lt.n.toLowerCase() + (PT.min < 3 ? " level or above" : " level") : "") + ".";
   const cvLine = (r) => `<div><a class="mono" href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">${esc(r.id)}</a>${nickTag(r.id)}<span class="lvl" style="--c:${tierOf(PTL[ptLvl(r)]).c}">${tierOf(PTL[ptLvl(r)]).n}</span><span>${esc(r.title)}</span><span class="hint mono">${esc(r.sev || "")}${r.cvss ? " " + esc(r.cvss) : ""}</span>${r.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${r.pd ? `<span class="tag soon">DISCLOSED</span>` : ""}${r.steps ? `<span class="tag stp">EXTRA STEPS</span>` : ""}${stepsHtml(r)}</div>`;
   const nicks = (rs) => Array.from(new Set(rs.map((r) => nick(r.id)).filter(Boolean))).map((n) => `<span class="nick">${esc(n)}</span>`).join("");
