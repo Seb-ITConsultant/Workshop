@@ -39,7 +39,10 @@ h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 .tab.on{opacity:1;background:var(--accent);color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)}
 [data-theme=dark] .tab.on{color:#04201b}
 .tab.on .tabn{background:#fff;color:var(--act)}
-@media(max-width:600px){.tab{font-size:14px;padding:10px 6px;min-height:44px}.tabs{gap:2px}}
+.tab{min-width:0;position:relative}
+.tab .ts{display:none}
+.tabs{overflow:visible}
+@media(max-width:600px){.tab{font-size:14px;padding:10px 4px;min-height:44px}.tabs{gap:2px}.tab .tl{display:none}.tab .ts{display:inline}.tabn{position:absolute;top:-6px;right:-2px;margin:0;min-width:20px;line-height:20px;font-size:11px;box-shadow:0 0 0 2px var(--card)}}
 </style>
 <header>
   <a class="back" href="index.html">&larr; Workshop</a>
@@ -49,7 +52,7 @@ h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 <div class="wrap">
 <h1>Vulnerability Alerts</h1>
 <p class="sub">Recent CVEs and newly exploited vulnerabilities, rated by real-world risk. Pulled live from CISA KEV, NVD, FIRST EPSS, Microsoft and vendor/NCSC advisory feeds. Your inventory and notes never leave this device.</p>
-<div class="tabs"><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab" id="tabV" title="Early warnings and news not yet covered by All vendors">News &amp; warnings<span class="tabn" id="tabVn"></span></button></div>
+<div class="tabs"><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab" id="tabV" title="Early warnings and news not yet covered by All vendors"><span class="tl">News &amp; warnings</span><span class="ts">News</span><span class="tabn" id="tabVn"></span></button></div>
 
 <div id="viewA">
 <style>
@@ -74,7 +77,7 @@ details.opts summary{cursor:pointer;font-weight:600}
   h1{font-size:22px;margin:0 0 8px}
   .sub{display:none}
   .tabs{margin-bottom:10px}
-  .tab{padding:8px 8px;font-size:13.5px;white-space:nowrap}.tabs{gap:2px;overflow-x:auto}
+  .tab{white-space:nowrap}
   .bar{padding:8px;gap:6px;align-items:center}
   .bar .f label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
   .bar .grow{order:-1;flex:1 1 100%}
