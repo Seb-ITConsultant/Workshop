@@ -67,6 +67,19 @@ function nickOf(text) {
   if (!n || NICK_STOP.test(n) || /^CVE-/i.test(n) || n.length < 4) return "";
   return n.replace(/[.,;:]+$/, "");
 }
+// Undated items (scraped pages) often list years-old advisories. Work out a rough date from the link, advisory ID or CVE years.
+function guessDate(i) {
+  const txt = i.link + " " + i.title;
+  let m = /(?:^|[\/_-])(20\d\d)[\/_-](0[1-9]|1[0-2])(?:[\/_-]|$)/.exec(i.link);
+  if (m) return Date.UTC(+m[1], +m[2], 0);
+  const years = [];
+  (txt.match(/CVE-(20\d\d)-/gi) || []).forEach((c) => years.push(+c.slice(4, 8)));
+  (txt.match(/\b[A-Z]{2,6}-(20\d\d)-\d{2,5}\b/g) || []).forEach((c) => { const y = /(20\d\d)/.exec(c); if (y && !/^CVE/i.test(c)) years.push(+y[1]); });
+  m = /\bFG-IR-(\d\d)-/i.exec(txt); if (m) years.push(2000 + +m[1]);
+  m = /[\/_-](20\d\d)(?:[\/_-]|$)/.exec(i.link); if (m) years.push(+m[1]);
+  if (!years.length) return null;
+  return Date.UTC(Math.max.apply(null, years), 11, 31);
+}
 function buildNames(items) {
   const names = Object.assign({}, KNOWN_NAMES), seen = new Set(Object.keys(KNOWN_NAMES));
   items.forEach((i) => {
@@ -256,6 +269,11 @@ async function loadFeeds() {
   results.push(...auto);
   const newsIds = new Set(list.filter((f) => f.news).map((f) => f.id));
   results.forEach((r) => { if (newsIds.has(r.feed.id)) { r.items = r.items.filter((i) => i.cves.length || nickOf(i.title)); r.feed.count = r.items.length; r.feed.news = true; } });
+  const cutoffAll = Date.now() - MAX_AGE_DAYS * 86400000;
+  results.forEach((r) => {
+    r.items = r.items.filter((i) => { if (i.date) return true; const g = guessDate(i); if (g === null) { i.undated = true; return true; } return g >= cutoffAll; });
+    if (r.feed.ok) r.feed.count = r.items.length;
+  });
   const items = results.flatMap((r) => r.items).sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 1200);
   recordHealth(results.map((r) => ({ id: r.feed.id, name: r.feed.name, ok: r.feed.ok, error: r.feed.error }))).catch(() => {});
   const names = buildNames(items);
