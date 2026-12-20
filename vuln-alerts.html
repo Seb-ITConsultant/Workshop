@@ -515,7 +515,7 @@ const MSRC = "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/";
 const PAGE = 150;
 const DAY = 86400000;
 const CACHE_KEY = "sw-vuln-cache";
-const CACHE_MAX = 60 * 60000;
+const CACHE_MAX = 30 * 60000;
 
 let items = [];
 let shown = PAGE;
@@ -1900,6 +1900,7 @@ setSrc("KEV", "");
 render(); paintInv();
 const ct = loadCache();
 if (!ct || Date.now() - ct > CACHE_MAX) load(false);
+else if (!ADV.t || Date.now() - ADV.t > CACHE_MAX) loadFeeds().then(() => { render(); if (!$("viewV").hidden) avRender(); });
 route();
 }
 </script>
