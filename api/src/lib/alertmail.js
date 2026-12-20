@@ -1,5 +1,5 @@
 // Act now email alerts: which alerts qualify, and the email for one alert.
-const { getAlerts, ticketText, aln } = require("../functions/apiv1.js");
+const { getAlerts, ticketText, ticketParts, aln } = require("../functions/apiv1.js");
 const { loadFeeds } = require("../functions/vulnfeeds.js");
 const { listSent, putSent, getCfg, putCfg } = require("./store.js");
 const { mailReady, recipients, sendMail } = require("./mail.js");
@@ -33,14 +33,21 @@ async function cfg() {
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
 function buildEmail(a, name, site, test) {
-  const tk = ticketText(Object.assign({}, a, { known_name: name || a.known_name || null }));
+  const a2 = Object.assign({}, a, { known_name: name || a.known_name || null });
+  const tk = ticketText(a2), t = ticketParts(a2);
   const subject = (test ? "[TEST] " : "") + tk.subject;
-  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f8fafc;font-family:Segoe UI,Arial,sans-serif;color:#111827"><div style="max-width:760px;margin:0 auto;padding:18px;background:#fff">
-${test ? `<p style="background:#fef9c3;padding:8px 12px;border-radius:8px;margin:0 0 12px">Test email from Vulnerability Alerts. Real alerts look exactly like this.</p>` : ""}
-<div style="border-left:5px solid #dc2626;padding:4px 0 4px 12px;margin-bottom:12px"><div style="color:#dc2626;font-weight:700;font-size:13px">ACT NOW</div><div style="font-size:20px;font-weight:700">${esc(a.cve)}${name ? ` <span style="background:#0d9488;color:#fff;border-radius:10px;padding:2px 9px;font-size:14px">${esc(name)}</span>` : ""}</div><div style="color:#374151">${esc(a.product)}</div></div>
-<pre style="white-space:pre-wrap;font-family:Consolas,Menlo,monospace;font-size:13px;line-height:1.5;background:#f3f4f6;padding:12px;border-radius:8px;margin:0">${esc(tk.body)}</pre>
-<p style="margin:18px 0 0"><a href="${esc(site)}/vuln-alerts.html" style="background:#0d9488;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Open Vulnerability Alerts</a></p>
-<p style="color:#9ca3af;font-size:12px">Sent automatically for a new ACT NOW alert. Each CVE is only emailed once.</p></div></body></html>`;
+  const H = (x) => `<h3 style="margin:20px 0 6px;font-size:13px;letter-spacing:.04em;color:#6b7280;text-transform:uppercase">${x}</h3>`;
+  const glance = t.glance.map(([k, v]) => `<tr><td style="padding:5px 12px 5px 0;color:#6b7280;white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:5px 0;${/^(Exploited|Fix by)$/.test(k) && /YES|OVERDUE/.test(v) ? "color:#b91c1c;font-weight:600" : ""}">${esc(v)}</td></tr>`).join("");
+  const html = `<!DOCTYPE html><html><body style="margin:0;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#111827;font-size:15px;line-height:1.5"><div style="max-width:680px;margin:0 auto;padding:16px"><div style="background:#fff;border-radius:12px;padding:20px 22px">
+${test ? `<p style="background:#fef9c3;padding:8px 12px;border-radius:8px;margin:0 0 14px">Test email from Vulnerability Alerts. Real alerts look exactly like this.</p>` : ""}
+<div style="border-left:5px solid #dc2626;padding:2px 0 2px 12px"><div style="color:#dc2626;font-weight:700;font-size:13px">${esc(t.rating)} &middot; ${esc(a.priority)}</div><div style="font-size:21px;font-weight:700">${esc(a.cve)}${a2.known_name ? ` <span style="background:#0d9488;color:#fff;border-radius:10px;padding:2px 9px;font-size:14px;vertical-align:middle">${esc(a2.known_name)}</span>` : ""}</div><div style="color:#374151">${esc(t.prod)}</div></div>
+${H("At a glance")}<table style="border-collapse:collapse;font-size:14px">${glance}</table>
+${H("What to do")}<ol style="margin:0;padding-left:20px">${t.todo.map((x) => `<li style="margin:3px 0">${esc(x)}</li>`).join("")}</ol>${t.guidance ? `<p style="margin:8px 0 0;font-size:14px;color:#374151"><b>CISA guidance:</b> ${esc(t.guidance)}</p>` : ""}
+${H("What it is")}<p style="margin:0">${esc(t.desc)}</p>
+${t.versions.length ? H("Affected versions") + `<ul style="margin:0;padding-left:20px">${t.versions.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+${H("Links")}<ul style="margin:0;padding-left:20px">${t.noFix ? `<li>No patch link tagged yet, check the vendor advisory.</li>` : ""}${t.links.map(([k, u]) => `<li><a href="${esc(u)}" style="color:#0f766e">${esc(k)}</a></li>`).join("")}</ul>
+<p style="margin:22px 0 0"><a href="${esc(site)}/vuln-alerts.html" style="background:#0d9488;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Open Vulnerability Alerts</a></p>
+</div><p style="color:#9ca3af;font-size:12px;text-align:center">Sent automatically for a new ACT NOW alert. Each CVE is only emailed once. Sources: CISA KEV, NIST NVD, FIRST EPSS.</p></div></body></html>`;
   return { subject, html, text: tk.subject + "\n\n" + tk.body };
 }
 
@@ -87,4 +94,4 @@ async function sendTest(site) {
   await sendMail(to, e.subject, e.html, e.text);
   return { to, cve: a.cve };
 }
-module.exports = { runAlerts, sendTest, cfg, qualifying };
+module.exports = { runAlerts, sendTest, cfg, qualifying, buildEmail };
