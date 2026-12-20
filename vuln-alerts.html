@@ -52,7 +52,7 @@ h1{font-size:30px;line-height:1.1;margin:4px 0 6px}
 <div class="wrap">
 <h1>Vulnerability Alerts</h1>
 <p class="sub">Recent CVEs and newly exploited vulnerabilities, rated by real-world risk. Pulled live from CISA KEV, NVD, FIRST EPSS, Microsoft and vendor/NCSC advisory feeds. Your inventory and notes never leave this device.</p>
-<div class="tabs"><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab" id="tabV" title="Early warnings and news not yet covered by All vendors"><span class="tl">News &amp; warnings</span><span class="ts">News</span><span class="tabn" id="tabVn"></span></button></div>
+<div class="tabs"><button class="tab" id="tabP" title="Microsoft Patch Tuesday and out-of-band updates">Microsoft</button><button class="tab on" id="tabA" title="Rated CVEs from every vendor">All vendors</button><button class="tab" id="tabV" title="Early warnings and news not yet covered by All vendors"><span class="tl">News &amp; warnings</span><span class="ts">News</span><span class="tabn" id="tabVn"></span></button></div>
 
 <div id="viewA">
 <style>
@@ -178,6 +178,9 @@ details.opts summary{cursor:pointer;font-weight:600}
 .lbs.ok .ic{color:var(--okc)}.lbs.err .ic{color:var(--act)}
 .spin{width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+.busy{display:flex;align-items:center;gap:12px;padding:14px 16px;margin:10px 0;border:2px solid var(--accent);border-radius:10px;background:var(--card);font-weight:600;font-size:15px}
+.busy .spin{width:20px;height:20px;flex:none;border-width:3px}
+.tier .spin{display:inline-block;width:16px;height:16px}
 .btn .spin{display:inline-block;vertical-align:-2px;margin-right:6px;border-top-color:currentColor}
 .skel{display:grid;gap:10px}
 .skel div{height:84px;border-radius:10px;background:linear-gradient(90deg,var(--card),var(--chip),var(--card));background-size:200% 100%;animation:sh 1.2s ease-in-out infinite;border:1px solid var(--line)}
@@ -295,6 +298,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 .how ul{margin:0;padding-left:18px}
 .how li{margin:4px 0}
 </style>
+<div id="busyA" hidden></div>
 <div class="resbar" id="count"></div>
 <div class="list" id="list"><div class="skel"><div></div><div></div><div></div></div></div>
 <button class="btn more" id="moreBtn" hidden>Show more</button>
@@ -553,7 +557,7 @@ const CLOSEDG = new Set();
 const OTHER = { open: false };
 let GROUP = LS.get("sw-vuln-group", "1") === "1";
 const VLABEL = { ui: "Ubiquiti", ubiquiti: "Ubiquiti", paloaltonetworks: "Palo Alto Networks", "palo alto networks": "Palo Alto Networks", hp: "HP", hpe: "HPE", zohocorp: "Zoho (ManageEngine)", "n-able": "N-able", "tp-link": "TP-Link", draytek: "DrayTek", watchguard: "WatchGuard", sonicwall: "SonicWall", teamviewer: "TeamViewer", connectwise: "ConnectWise", vmware: "VMware", anydesk: "AnyDesk", qnap: "QNAP", "":  "Other or not yet listed" };
-function vkey(it){ let k = it.prods && it.prods[0] ? vname(it.prods[0].vendor) : vname(it.kvendor || it.vendor); if (k === "ui") k = "ubiquiti"; if (k === "*") k = ""; return k; }
+function vkey(it){ let k = it.prods && it.prods[0] ? vname(it.prods[0].vendor) : vname(it.kvendor || it.vendor); if (k === "ui") k = "ubiquiti"; if (k === "*") k = ""; return k ? vcanon(k) : k; }
 function vlabel(k){ return VLABEL[k] !== undefined ? VLABEL[k] : title(k); }
 function renderGroups(list){
   const g = new Map();
@@ -658,6 +662,7 @@ paintTheme();
 /* helpers */
 const ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\u0022": "&quot;", "\u0027": "&#39;" };
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>\u0022\u0027]/g, (c) => ESC[c]); }
+function busy(t){ return `<div class="busy" role="status"><span class="spin"></span><span>${esc(t)}</span></div>`; }
 function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function nvdDate(d){ return d.toISOString().slice(0, 23); }
@@ -712,6 +717,10 @@ const DATA = { top: false, total: 0, limited: false, want: false, asked: false }
 let ALLIDS = new Set();
 function allIds(){ return ALLIDS.size ? ALLIDS : new Set(items.map((i) => i.id)); }
 function needFull(){ return !F.tiers.size || F.tiers.has("high") || F.tiers.has("med") || F.tiers.has("low") || !!$("q").value.trim() || !!(INV && INV.e && INV.e.length); }
+function busyA(){
+  const t = !loading ? "" : !items.length ? "Loading alerts. The first load can take up to a minute." : DATA.asked && DATA.top ? "Loading the full list of " + DATA.total + " alerts..." : "";
+  $("busyA").hidden = !t; $("busyA").innerHTML = t ? busy(t) : "";
+}
 function ensureFull(){
   if (!DATA.top || DATA.asked || loading || !needFull()) return;
   DATA.asked = true; DATA.want = true;
@@ -800,7 +809,12 @@ async function loadEPSS(ids){
   return map;
 }
 
+let FEEDLOAD = false;
 async function loadFeeds(){
+  FEEDLOAD = true; if (!$("viewV").hidden) avRender();
+  try { await loadFeeds2(); } finally { FEEDLOAD = false; if (!$("viewV").hidden) avRender(); }
+}
+async function loadFeeds2(){
   setSrc("FEEDS", "run", "loading"); lbStep("feeds", "run");
   try {
     const j = await getJSON("/api/vulnfeeds");
@@ -1134,6 +1148,7 @@ function loadCache(){
 async function load(auto){
   if (loading) return;
   loading = true;
+  busyA();
   const btn = $("loadBtn"); btn.disabled = true; btn.innerHTML = `<span class="spin"></span>Fetching`;
   lbStart(items.length > 0);
   if (!items.length) $("list").innerHTML = `<div class="skel"><div></div><div></div><div></div></div>`;
@@ -1189,6 +1204,7 @@ async function load(auto){
     $("prog").textContent = "Error: " + e.message + ". Check your connection, or add an NVD API key if rate limited.";
   }
   loading = false;
+  busyA();
   lbEnd();
   btn.disabled = false; btn.textContent = "Refresh";
   render(); paintInv();
@@ -1244,7 +1260,7 @@ function renderTiers(){
   $("tiers").innerHTML = TIERS.map((t) => {
     const all = items.filter((i) => i.tier === t.k && (F.linux || !i.linux));
     const n = all.filter((i) => !DONE[i.id]).length, d = all.length - n;
-    if (DATA.top && t.k !== "act") return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}" title="Tap or move the slider to load the full list"><b>&hellip;</b><span>${t.n}: tap to load</span></button>`;
+    if (DATA.top && t.k !== "act") return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}" title="Tap or move the slider to load the full list"><b>${DATA.asked && loading ? `<span class="spin"></span>` : "&hellip;"}</b><span>${t.n}: ${DATA.asked && loading ? "loading..." : "tap to load"}</span></button>`;
     return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}"><b>${n}</b><span>${t.n} open${d ? " &middot; " + d + " done" : ""}</span></button>`;
   }).join("");
 }
@@ -1364,6 +1380,7 @@ function render(){
   const openAct = items.filter((i) => vis(i) && i.tier === "act" && !DONE[i.id]).length;
   document.title = (openAct ? "(" + openAct + ") " : "") + "Vulnerability Alerts";
   if (!items.length){ $("count").textContent = ""; $("moreBtn").hidden = true; if (!loading) $("list").innerHTML = `<div class="empty">No alerts loaded. Press Refresh to try again.</div>`; return; }
+  busyA();
   const list = filtered();
   const ngr = GROUP ? new Set(list.map(vkey)).size : 0;
   $("count").innerHTML = `<b class="resn">${list.length}</b> <span class="rest">${list.length === 1 ? "alert" : "alerts"} of ${DATA.top ? DATA.total : items.filter(vis).length}${ngr > 1 ? " across " + ngr + " vendors" : ""}</span>` + (VSEL.size ? `<span class="hint"> &middot; vendors: ${esc(Array.from(VSEL).map(title).join(", "))} <button class="chip ghost" data-vclear2="1" style="padding:2px 10px;min-height:0">Clear</button>` : "");
@@ -1586,7 +1603,7 @@ function parseCvrf(doc){
 async function ptLoad(){
   const mo = ptMonths().find((x) => x.id === $("ptMonth").value) || ptMonths()[0];
   PT.id = mo.id; PT.rows = []; PT.loaded = true;
-  $("ptProg").textContent = "Loading " + mo.id + " from Microsoft...";
+  $("ptProg").innerHTML = busy("Loading " + mo.id + " Patch Tuesday from Microsoft...");
   ptRender();
   try {
     try {
@@ -1600,7 +1617,7 @@ async function ptLoad(){
     PT.src = "msrc";
     $("ptProg").textContent = mo.id + " Patch Tuesday (" + mo.d.toLocaleDateString("en-GB") + "): " + PT.rows.length + " CVEs from the Microsoft Security Response Center" + (PT.skipped ? " (" + PT.skipped + " Azure Linux package CVEs hidden)" : "") + ".";
   } catch(e){
-    $("ptProg").textContent = "Microsoft API not reachable from the browser (" + e.message + "). Falling back to NVD, KB numbers will link to the Update Guide...";
+    $("ptProg").innerHTML = busy("Microsoft API not reachable (" + e.message + "). Loading from NVD instead, KB numbers will link to the Update Guide...");
     try {
       const s = new Date(Date.UTC(mo.d.getFullYear(), mo.d.getMonth(), mo.d.getDate()));
       const raw = await nvdQuery("sourceIdentifier=secure@microsoft.com&pubStartDate=" + nvdDate(s) + "&pubEndDate=" + nvdDate(new Date(s.getTime() + 2 * DAY)), "Microsoft CVEs", $("ptProg"));
@@ -1721,6 +1738,7 @@ function avRender(){
   if (ADV.t) $("avProg").innerHTML = esc($("avProg").textContent).replace(/^Showing (\d+) items/, "<b class=\"resn\">$1</b> <span class=\"rest\">" + (list.length === 1 ? "item" : "items") + "</span>");
   $("avList").innerHTML = list.length ? list.slice(0, 200).map((a) => `<div class="adv"><div><span class="tag ${a.gov ? "kev" : "stack"}">${esc(shortSrc(a))}</span><div class="hint" style="margin-top:4px">${a.date ? esc(dLocal(a.date)) : "Date unknown"}</div>${a.sev ? `<span class="tag ${a.sev === "critical" ? "late" : "soon"}">${esc(a.sev.toUpperCase())}</span>` : ""}<div class="hint" style="margin-top:4px">${esc(avWhy(a, ids))}</div></div>
     <div>${a.nick ? `<span class="nick">${esc(a.nick)}</span> ` : ""}<a class="t" href="${esc(a.link)}" target="_blank" rel="noopener">${esc(a.title)}</a><div class="hint">${esc(a.summary)}</div>${(a.cves || []).length ? `<div class="cv">${a.cves.slice(0, 16).map((c) => `<button class="${ids.has(c) ? "in" : ""}" data-cve="${esc(c)}" title="${ids.has(c) ? "Show this alert" : "Not in the current alert window"}">${esc(c)}</button>`).join("")}</div>` : ""}</div></div>`).join("") : `<div class="adv"><span class="hint" style="grid-column:1/-1">Nothing new here: recent advisories are already covered in All vendors.</span></div>`;
+  if (FEEDLOAD) $("avList").innerHTML = busy(ADV.items.length ? "Checking the feeds for anything newer..." : "Loading news and warnings from the feeds...") + (ADV.items.length ? $("avList").innerHTML : "");
 }
 
 /* tabs and routing */
@@ -1733,7 +1751,7 @@ function showTab(v){
 }
 function route(){
   if (location.hash === "#noc"){ if (!NOC.on) nocOpen(); return; }
-  showTab(/^#(patch-tuesday|microsoft)$/.test(location.hash) ? "p" : /^#(advisories|news)$/.test(location.hash) ? "v" : "a");
+  showTab(/^#(all-vendors|alerts)$/.test(location.hash) ? "a" : /^#(advisories|news)$/.test(location.hash) ? "v" : "p");
 }
 
 /* events */
@@ -1826,9 +1844,9 @@ $("notify").addEventListener("change", async () => {
   toast("Notifications on, auto-refresh enabled");
 });
 $("autoRef").addEventListener("change", () => LS.set("sw-vuln-auto", $("autoRef").checked ? "1" : ""));
-$("tabA").addEventListener("click", () => { history.replaceState(null, "", location.pathname); showTab("a"); });
+$("tabA").addEventListener("click", () => { history.replaceState(null, "", "#all-vendors"); showTab("a"); });
 $("tabV").addEventListener("click", () => { history.replaceState(null, "", "#news"); showTab("v"); });
-$("tabP").addEventListener("click", () => { history.replaceState(null, "", "#microsoft"); showTab("p"); });
+$("tabP").addEventListener("click", () => { history.replaceState(null, "", location.pathname); showTab("p"); });
 $("avQ").addEventListener("input", avRender);
 $("avCve").addEventListener("click", () => { AV.cve = !AV.cve; avRender(); });
 $("avGov").addEventListener("click", () => { AV.gov = !AV.gov; avRender(); });
