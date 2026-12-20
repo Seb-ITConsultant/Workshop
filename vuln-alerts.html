@@ -235,6 +235,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 .vgrp>summary::after{content:"\25BE";margin-left:auto;color:var(--mute)}
 .vgrp[open]>summary::after{content:"\25B4"}
 .vgrp>summary b{font-size:16px}
+.ptact{margin:4px 14px 8px;display:flex;gap:8px;flex-wrap:wrap}
 .vquiet{flex-basis:100%;margin-top:4px}
 .ghead{font-size:13px;font-weight:600;color:var(--mute);margin:4px 2px -4px}
 .ogrp{border:1px dashed var(--line);border-radius:10px}
@@ -1705,6 +1706,30 @@ function stepsHtml(r){
   if (s.fix && s.fix.length) parts.push(`<b>How to get the fix (no KB)</b><ul>${s.fix.map((f) => `<li>${f.u ? `<a href="${esc(f.u)}" target="_blank" rel="noopener">${esc(f.t)}</a>` : esc(f.t)}</li>`).join("")}</ul>`);
   return `<details class="stps"><summary>What else to do</summary>${parts.join("")}<p class="hint"><a href="https://msrc.microsoft.com/update-guide/vulnerability/${esc(r.id)}" target="_blank" rel="noopener">Full guidance on the Update Guide</a></p></details>`;
 }
+let PTG = [];
+function ptTicket(i){
+  const x = PTG[i]; if (!x) return null;
+  const g = x.g, rs = x.rows.slice().sort((a, b) => (ptLvl(b) - ptLvl(a)) || ((b.cvss || 0) - (a.cvss || 0)));
+  const top = rs.reduce((m, r) => Math.max(m, ptLvl(r)), 0); const t = tierOf(PTL[top]);
+  const ex = rs.filter((r) => r.ex).length, names = Array.from(new Set(rs.map((r) => nick(r.id)).filter(Boolean)));
+  const subject = "[" + t.n + "] Microsoft " + g.f + " updates, Patch Tuesday " + PT.id + (ex ? ": " + ex + " exploited" : "") + (names.length ? " (" + names.join(", ") + ")" : "");
+  const L = ["Deploy Microsoft security updates for " + g.f + " from Patch Tuesday " + PT.id + ".", "", "Priority: " + t.p + " (" + t.n + ")", "Exploited: " + ex + " | Critical: " + rs.filter((r) => r.sev === "Critical").length + " | Publicly disclosed: " + rs.filter((r) => r.pd).length + " | CVEs: " + rs.length, ""];
+  const live = g.kbs.filter((k) => !k.supBy);
+  if (live.length){ L.push("UPDATES TO DEPLOY"); live.sort((a, b) => b.ex - a.ex).forEach((k) => L.push("  " + k.kb + ": " + ptShort(k.short, 6) + (k.rs === "Yes" ? " (restart needed)" : "") + (k.sup.size ? " (replaces " + Array.from(k.sup).slice(0, 3).join(", ") + ")" : "") + "\n    " + (k.url || "https://support.microsoft.com/help/" + k.kb.slice(2)))); L.push(""); }
+  const sb = g.kbs.filter((k) => k.supBy); if (sb.length){ L.push("SUPERSEDED THIS MONTH (deploy the newer update instead)"); sb.forEach((k) => L.push("  " + k.kb + " replaced by " + k.supBy)); L.push(""); }
+  L.push("VULNERABILITIES FIXED");
+  rs.forEach((r) => L.push("  " + r.id + (nick(r.id) ? " (" + nick(r.id) + ")" : "") + " [" + tierOf(PTL[ptLvl(r)]).n + "] " + (r.sev || "") + (r.cvss ? " CVSS " + r.cvss : "") + (r.ex ? " EXPLOITED" : "") + (r.pd ? " DISCLOSED" : "") + "\n    " + r.title));
+  const st = rs.filter((r) => r.steps);
+  if (st.length){ L.push("", "EXTRA STEPS (the update alone is not enough)"); st.forEach((r) => { const s = r.steps; L.push("  " + r.id + ":"); (s.faq || []).concat(s.mit || [], s.wk || []).slice(0, 6).forEach((y) => L.push("    - " + String(y).replace(/\s+/g, " ").slice(0, 400))); (s.fix || []).forEach((f) => L.push("    - " + f.t + (f.u ? " " + f.u : ""))); L.push("    https://msrc.microsoft.com/update-guide/vulnerability/" + r.id); }); }
+  if (g.loose.length){ L.push("", "NO KB (fixed by the service, a product update or manual steps)"); g.loose.forEach((r) => L.push("  " + r.id + " https://msrc.microsoft.com/update-guide/vulnerability/" + r.id)); }
+  L.push("", "Source: " + (PT.src === "msrc" ? "Microsoft Security Response Center" : "NIST NVD and CISA KEV") + ". https://msrc.microsoft.com/update-guide");
+  return { subject, body: L.join("\n") };
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ptmail],[data-ptcopy]"); if (!b) return;
+  const tk = ptTicket(+(b.dataset.ptmail || b.dataset.ptcopy)); if (!tk) return;
+  if (b.dataset.ptmail !== undefined) mail(tk.subject, tk.body); else copy(tk.subject + "\n\n" + tk.body, "Ticket text copied");
+});
 function ptRender(){
   const all = PT.rows;
   const none = !PT.ex && !PT.crit && !PT.dis && !PT.stp;
@@ -1727,7 +1752,8 @@ function ptRender(){
   if (grps.length > 1) { const multi = rows.filter((r) => grps.filter((g) => g.ids.has(r.id)).length > 1).length; $("ptFiltHint").textContent = $("ptFiltHint").textContent.replace(/\.$/, "") + ", across " + grps.length + " applications" + (multi ? " (" + plural(multi, "CVE") + " affect" + (multi === 1 ? "s" : "") + " more than one, so appear" + (multi === 1 ? "s" : "") + " in each)" : "") + "."; }
   $("ptFiltHint").innerHTML = esc($("ptFiltHint").textContent).replace(/^Showing (\d+) of (\d+) CVEs/, "<b class=\"resn\">$1</b> <span class=\"rest\">of $2 CVEs</span>");
   const kbNote = PT.src === "nvd" ? `<div class="kb"><span class="hint" style="grid-column:1/-1">KB numbers are only available from the Microsoft API. Use the Update Guide link on each CVE.</span></div>` : "";
-  $("ptKbs").innerHTML = grps.length ? kbNote + grps.map((g) => `<details class="grp"><summary><b>${esc(g.f)}</b>${nicks(rows.filter((r) => g.ids.has(r.id)))}<span class="hint">${g.kbs.length ? plural(g.kbs.length, "update") + " &middot; " : ""}${plural(g.ids.size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}${g.stp ? `<span class="tag stp">EXTRA STEPS</span>` : ""}</summary>${g.kbs.slice().sort((x, y) => (!!x.supBy - !!y.supBy) || (y.ex - x.ex)).map(kbRow).join("")}${g.loose.length ? `${g.kbs.length || PT.src !== "nvd" ? `<div class="nokb">No KB: fixed by the service, a product update or manual steps</div>` : ""}<div class="cvl" style="padding-left:22px">${g.loose.map(cvLine).join("")}</div>` : ""}</details>`).join("") : `<div class="pr hint">${PT.loaded ? "Nothing matches this filter." : "Open this tab to load the latest release."}</div>`;
+  PTG = grps.map((g) => ({ g, rows: rows.filter((r) => g.ids.has(r.id)) }));
+  $("ptKbs").innerHTML = grps.length ? kbNote + grps.map((g, gi) => `<details class="grp"><summary><b>${esc(g.f)}</b>${nicks(rows.filter((r) => g.ids.has(r.id)))}<span class="hint">${g.kbs.length ? plural(g.kbs.length, "update") + " &middot; " : ""}${plural(g.ids.size, "CVE")}</span>${g.ex ? `<span class="tag late">EXPLOITED</span>` : ""}${g.crit ? `<span class="tag soon">CRITICAL</span>` : ""}${g.stp ? `<span class="tag stp">EXTRA STEPS</span>` : ""}</summary><div class="act ptact"><button class="btn" data-ptmail="${gi}">Email ticket</button><button class="btn" data-ptcopy="${gi}">Copy ticket text</button></div>${g.kbs.slice().sort((x, y) => (!!x.supBy - !!y.supBy) || (y.ex - x.ex)).map(kbRow).join("")}${g.loose.length ? `${g.kbs.length || PT.src !== "nvd" ? `<div class="nokb">No KB: fixed by the service, a product update or manual steps</div>` : ""}<div class="cvl" style="padding-left:22px">${g.loose.map(cvLine).join("")}</div>` : ""}</details>`).join("") : `<div class="pr hint">${PT.loaded ? "Nothing matches this filter." : "Open this tab to load the latest release."}</div>`;
   if (PT.busy){ $("ptFiltHint").textContent = ""; $("ptKbs").innerHTML = `<div class="empty">Updates will appear here once Microsoft\u2019s data has loaded.</div>`; }
 }
 function ptText(){
