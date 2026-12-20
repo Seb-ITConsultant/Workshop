@@ -186,13 +186,13 @@ function getBuild(days) {
 }
 
 const cacheGz = new Map();
-// Light version for first load: only what can be ACT NOW or HIGH (KEV, CVSS 7+, EPSS 10%+, or named in an advisory)
+// Light version for first load: only what can be ACT NOW (on KEV, or CVSS 9+ with EPSS 50%+)
 const topCache = new Map();
 function topOf(data, feedCves) {
   const k = data.t + ":" + data.days;
   const hit = topCache.get(data.days);
   if (hit && hit.k === k) return hit.d;
-  const keep = data.items.filter((it) => it.kev || (it.cvss && it.cvss.s >= 7) || (it.epss && it.epss.e >= 0.1) || feedCves.has(it.id));
+  const keep = data.items.filter((it) => it.kev || (it.cvss && it.cvss.s >= 9 && it.epss && it.epss.e >= 0.5));
   const d = Object.assign({}, data, { items: keep, top: true, totalItems: data.items.length });
   topCache.set(data.days, { k, d });
   return d;
@@ -229,9 +229,7 @@ app.http("vulnwindow", {
     }
     const pack = async (d) => {
       if (full) return send(req, d, 200, "f" + days);
-      let fc = new Set();
-      try { const f = await require("./vulnfeeds.js").loadFeeds(); f.items.forEach((i) => i.cves.forEach((c) => fc.add(c))); } catch (e) {}
-      let t = topOf(d, fc);
+      let t = topOf(d, null);
       if (wantFull) t = Object.assign({}, t, { limited: true });
       return send(req, t, 200, "t" + days + (wantFull ? "x" : ""));
     };

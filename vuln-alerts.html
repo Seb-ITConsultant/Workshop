@@ -412,7 +412,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 <li><b>On the site:</b> only public data (the cached feeds, source health) and the list of public CVE numbers already emailed as ACT NOW alerts, so none is sent twice. Email alert settings live in the Azure app settings.</li>
 <li><b>Why:</b> the Workshop keeps your information in your browser. If a team needs shared notes and ticket tracking, a separate variant of this page with shared storage could be made.</li>
 <li>The page is open to everyone with no sign-in. Signing in only adds the email alert status and the EMAILED tags. Other apps can use the same data through the key-protected API (see Settings).</li>
-<li><b>Keeping within the free allowance:</b> the page first downloads only the alerts that can be ACT NOW or HIGH, and fetches the full list only when you move the slider lower, search or load an inventory. Browsers reuse data that has not changed, each visitor can fetch the full list 20 times an hour, and if the site uses 80% of its monthly data allowance, visitors who are not signed in get ACT NOW and HIGH only until the next month.</li>
+<li><b>Keeping within the free allowance:</b> the page first downloads only the ACT NOW alerts, and fetches the full list only when you move the slider lower, search or load an inventory. Browsers reuse data that has not changed, each visitor can fetch the full list 20 times an hour, and if the site uses 80% of its monthly data allowance, visitors who are not signed in get ACT NOW only until the next month.</li>
 </ul>
 </details>
 
@@ -688,7 +688,7 @@ function lbPaint(){
 function ago(t){ const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "just now" : m + " min ago"; }
 /* light first load: the site sends ACT NOW and HIGH candidates first, the full list only when needed */
 const DATA = { top: false, total: 0, limited: false, want: false, asked: false };
-function needFull(){ return !F.tiers.size || F.tiers.has("med") || F.tiers.has("low") || !!$("q").value.trim() || !!(INV && INV.e && INV.e.length); }
+function needFull(){ return !F.tiers.size || F.tiers.has("high") || F.tiers.has("med") || F.tiers.has("low") || !!$("q").value.trim() || !!(INV && INV.e && INV.e.length); }
 function ensureFull(){
   if (!DATA.top || DATA.asked || loading || !needFull()) return;
   DATA.asked = true; DATA.want = true;
@@ -707,7 +707,7 @@ async function siteWindow(days){
       if (!r.ok) throw new Error("HTTP " + r.status);
       const j = await r.json();
       if (!j || !Array.isArray(j.items)) throw new Error("bad data");
-      lbStep("site", "ok", j.items.length + (j.top ? " top alerts of " + j.totalItems : " alerts") + ", built " + ago(j.t));
+      lbStep("site", "ok", j.items.length + (j.top ? " ACT NOW candidates of " + j.totalItems : " alerts") + ", built " + ago(j.t));
       return j;
     } catch(e){ lbStep("site", "err", "unavailable, fetching directly"); return null; }
   }
@@ -794,9 +794,9 @@ async function loadFeeds(){
 }
 function showUsage(u){
   if (!u) return;
-  $("usageHint").textContent = u.gb + " GB of the free " + u.limitGb + " GB this month (" + u.pct + "%). Counts the alert data served to everyone. At 80% visitors who are not signed in get ACT NOW and HIGH only, so the site never goes over.";
+  $("usageHint").textContent = u.gb + " GB of the free " + u.limitGb + " GB this month (" + u.pct + "%). Counts the alert data served to everyone. At 80% visitors who are not signed in get ACT NOW only, so the site never goes over.";
   const el = $("usageWarn");
-  if (u.pct >= 50){ el.hidden = false; el.innerHTML = `<b>&#9888; The site has used ${esc(u.pct)}% of its free monthly data allowance.</b> ${u.pct >= 80 ? "Visitors who are not signed in now see ACT NOW and HIGH only until next month." : "If it reaches 80%, visitors who are not signed in will see ACT NOW and HIGH only."}`; }
+  if (u.pct >= 50){ el.hidden = false; el.innerHTML = `<b>&#9888; The site has used ${esc(u.pct)}% of its free monthly data allowance.</b> ${u.pct >= 80 ? "Visitors who are not signed in now see ACT NOW only until next month." : "If it reaches 80%, visitors who are not signed in will see ACT NOW only."}`; }
   else el.hidden = true;
 }
 let HEALTH_HIDE = false;
@@ -1124,7 +1124,7 @@ async function load(auto){
       next = site.items;
       next.forEach((it) => { it.tier = rate(it); });
       DATA.top = !!site.top; DATA.total = site.totalItems || next.length; DATA.limited = !!site.limited; DATA.asked = false;
-      if (DATA.limited) toast("The site is busy this month, so only ACT NOW and HIGH alerts are shown. Sign in to see everything.");
+      if (DATA.limited) toast("The site has used most of its data allowance for this month, so only ACT NOW alerts are shown to visitors. Sign in to see everything.");
       if (!next.length) throw new Error("No data returned from the site cache");
     } else {
       setSrc("NVD", "run", "loading");
@@ -1152,7 +1152,7 @@ async function load(auto){
     await feedP;
     items = next; lastLoad = site ? site.t : Date.now();
     enrich(); saveCache(days); saveSeen();
-    $("prog").textContent = (site ? "Loaded from the site cache (built " + new Date(site.t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ")" : "Updated " + new Date().toLocaleString("en-GB")) + " in " + Math.round((Date.now() - LB.t0) / 1000) + "s. " + items.length + " vulnerabilities in the last " + plural(days, "day") + "." + srcNote();
+    $("prog").textContent = (site ? "Loaded from the site cache (built " + new Date(site.t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + ")" : "Updated " + new Date().toLocaleString("en-GB")) + " in " + Math.round((Date.now() - LB.t0) / 1000) + "s. " + (DATA.top ? DATA.total : items.length) + " vulnerabilities in the last " + plural(days, "day") + "." + srcNote();
     if (auto) notifyNew(prevIds);
   } catch(e){
     $("prog").textContent = "Error: " + e.message + ". Check your connection, or add an NVD API key if rate limited.";
@@ -1213,7 +1213,7 @@ function renderTiers(){
   $("tiers").innerHTML = TIERS.map((t) => {
     const all = items.filter((i) => i.tier === t.k && (F.linux || !i.linux));
     const n = all.filter((i) => !DONE[i.id]).length, d = all.length - n;
-    if (DATA.top && (t.k === "med" || t.k === "low")) return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}" title="Tap or move the slider to load the full list"><b>&hellip;</b><span>${t.n}: tap to load</span></button>`;
+    if (DATA.top && t.k !== "act") return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}" title="Tap or move the slider to load the full list"><b>&hellip;</b><span>${t.n}: tap to load</span></button>`;
     return `<button class="tier${F.tiers.has(t.k) ? " on" : ""}" data-t="${t.k}" style="--c:${t.c}"><b>${n}</b><span>${t.n} open${d ? " &middot; " + d + " done" : ""}</span></button>`;
   }).join("");
 }
