@@ -568,7 +568,7 @@ function renderGroups(list){
   const rest = STK.size ? groups.filter((G) => !G.stack) : groups;
   const html = (G) => {
     const t = TIERS.find((x) => TR[x.k] === G.top) || TIERS[3];
-    const isOpen = one || OPENG.has(G.k) || (G.stack && STK.size && !CLOSEDG.has(G.k));
+    const isOpen = one || OPENG.has(G.k);
     const tags = [];
     if (G.kev) tags.push(`<span class="tag kev">KEV ${G.kev}</span>`);
     if (G.due) tags.push(`<span class="tag late">DUE ${G.due}</span>`);
