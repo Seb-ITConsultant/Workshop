@@ -221,6 +221,13 @@ details.legend summary{cursor:pointer;font-weight:600}
 .vgrp>summary::after{content:"\25BE";margin-left:auto;color:var(--mute)}
 .vgrp[open]>summary::after{content:"\25B4"}
 .vgrp>summary b{font-size:16px}
+.ghead{font-size:13px;font-weight:600;color:var(--mute);margin:4px 2px -4px}
+.ogrp{border:1px dashed var(--line);border-radius:10px}
+.ogrp>summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;cursor:pointer;min-height:48px;list-style:none}
+.ogrp>summary::-webkit-details-marker{display:none}
+.ogrp>summary::after{content:"\25BE";margin-left:auto;color:var(--mute)}
+.ogrp[open]>summary::after{content:"\25B4"}
+.obody{display:flex;flex-direction:column;gap:10px;padding:0 10px 10px}
 .vbody{display:grid;gap:10px;padding:0 10px 10px}
 .vbody .card{border-left-width:4px}
 </style>
@@ -480,7 +487,7 @@ details.legend summary{cursor:pointer;font-weight:600}
 .sheet .foot{display:flex;justify-content:space-between;gap:8px;margin-top:18px;position:sticky;bottom:-24px;background:var(--card);padding:10px 0}
 </style>
 <div id="stackSheet" hidden><div class="sheet" role="dialog" aria-label="Choose my stack">
-  <h2>My stack</h2><div class="hint">Tap the vendors and products you look after. Matching alerts get a STACK tag, sort first and trigger notifications.</div>
+  <h2>My stack</h2><div class="hint">Tap the vendors and products you look after. Matching alerts get a STACK tag and trigger notifications. In All vendors your stack shows first and every other vendor is folded into one collapsed group.</div>
   <input id="stQ" type="search" placeholder="Search or add a vendor or product">
   <div id="stBody"></div>
   <div class="foot"><button class="btn" id="stClear">Clear all</button><button class="btn pri" id="stDone">Done</button></div>
@@ -542,8 +549,10 @@ const DMODES = { collapse: "Dealt with: collapsed", hide: "Dealt with: hidden", 
 const src = {};
 const OPEN = new Set();
 const OPENG = new Set();
+const CLOSEDG = new Set();
+const OTHER = { open: false };
 let GROUP = LS.get("sw-vuln-group", "1") === "1";
-const VLABEL = { ui: "Ubiquiti", ubiquiti: "Ubiquiti", paloaltonetworks: "Palo Alto Networks", "palo alto networks": "Palo Alto Networks", hp: "HP", hpe: "HPE", zohocorp: "Zoho (ManageEngine)", "n-able": "N-able", "tp-link": "TP-Link", draytek: "DrayTek", watchguard: "WatchGuard", sonicwall: "SonicWall", teamviewer: "TeamViewer", connectwise: "ConnectWise", vmware: "VMware", "": "Other or not yet listed" };
+const VLABEL = { ui: "Ubiquiti", ubiquiti: "Ubiquiti", paloaltonetworks: "Palo Alto Networks", "palo alto networks": "Palo Alto Networks", hp: "HP", hpe: "HPE", zohocorp: "Zoho (ManageEngine)", "n-able": "N-able", "tp-link": "TP-Link", draytek: "DrayTek", watchguard: "WatchGuard", sonicwall: "SonicWall", teamviewer: "TeamViewer", connectwise: "ConnectWise", vmware: "VMware", anydesk: "AnyDesk", qnap: "QNAP", "":  "Other or not yet listed" };
 function vkey(it){ let k = it.prods && it.prods[0] ? vname(it.prods[0].vendor) : vname(it.kvendor || it.vendor); if (k === "ui") k = "ubiquiti"; if (k === "*") k = ""; return k; }
 function vlabel(k){ return VLABEL[k] !== undefined ? VLABEL[k] : title(k); }
 function renderGroups(list){
@@ -555,9 +564,11 @@ function renderGroups(list){
     return { k, a, open, top, stack: a.some((i) => i.stack), kev: open.filter((i) => i.kev).length, nw: open.filter((i) => i.isNew).length, due: open.filter((i) => i.due && (i.due.late || i.due.soon)).length, dev: new Set(open.flatMap((i) => i.inv ? i.inv.c : [])).size };
   }).sort((x, y) => (y.top - x.top) || (y.stack - x.stack) || (y.open.length - x.open.length) || x.k.localeCompare(y.k));
   const one = groups.length === 1;
-  return groups.map((G) => {
+  const mine = STK.size ? groups.filter((G) => G.stack) : [];
+  const rest = STK.size ? groups.filter((G) => !G.stack) : groups;
+  const html = (G) => {
     const t = TIERS.find((x) => TR[x.k] === G.top) || TIERS[3];
-    const isOpen = one || OPENG.has(G.k);
+    const isOpen = one || OPENG.has(G.k) || (G.stack && STK.size && !CLOSEDG.has(G.k));
     const tags = [];
     if (G.kev) tags.push(`<span class="tag kev">KEV ${G.kev}</span>`);
     if (G.due) tags.push(`<span class="tag late">DUE ${G.due}</span>`);
@@ -567,7 +578,10 @@ function renderGroups(list){
     const done = G.a.length - G.open.length;
     const cards = isOpen ? G.a.slice(0, 100).map(card).join("") + (G.a.length > 100 ? `<div class="empty">+${G.a.length - 100} more, narrow with search or filters.</div>` : "") : "";
     return `<details class="vgrp" data-g="${esc(G.k)}" style="--c:${t.c}"${isOpen ? " open" : ""}><summary><span class="badge" style="--c:${t.c}">${t.n}</span><b>${esc(vlabel(G.k))}</b><span class="hint">${plural(G.open.length, "open alert")}${done ? " &middot; " + done + " done" : ""}</span>${tags.join("")}</summary><div class="vbody">${cards}</div></details>`;
-  }).join("");
+  };
+  if (!mine.length || !rest.length) return groups.map(html).join("");
+  const rn = rest.reduce((m, G) => m + G.open.length, 0);
+  return `<div class="ghead">Your stack</div>` + mine.map(html).join("") + `<details class="ogrp"${OTHER.open ? " open" : ""}><summary><b>Other vendors</b><span class="hint">${plural(rn, "open alert")} across ${plural(rest.length, "vendor")}</span></summary><div class="obody">${rest.map(html).join("")}</div></details>`;
 }
 let EDIT = null;
 
@@ -1057,8 +1071,8 @@ function paintInv(){
 }
 
 /* enrich and load */
-const CURATED = [["Microsoft", "microsoft"], ["Google Chrome", "chrome"], ["Apple", "apple"], ["Mozilla Firefox", "firefox"], ["Adobe", "adobe"], ["Fortinet", "fortinet"], ["WatchGuard", "watchguard"], ["DrayTek", "draytek"], ["Ubiquiti UniFi", "ubiquiti|unifi|ui"], ["SonicWall", "sonicwall"], ["Cisco", "cisco"], ["Palo Alto", "paloaltonetworks|palo alto"], ["Sophos", "sophos"], ["Check Point", "checkpoint|check point"], ["Juniper", "juniper"], ["Citrix", "citrix"], ["Ivanti", "ivanti"], ["VMware", "vmware"], ["Veeam", "veeam"], ["ConnectWise", "connectwise"], ["Kaseya", "kaseya"], ["N-able", "n-able|nable"], ["SolarWinds", "solarwinds"], ["ManageEngine", "manageengine|zohocorp"], ["Atlassian", "atlassian"], ["Oracle Java", "oracle|java"], ["Zyxel", "zyxel"], ["Netgear", "netgear"], ["TP-Link", "tp-link|tplink"], ["HP", "hp|hpe"], ["Dell", "dell"], ["Lenovo", "lenovo"], ["Synology", "synology"], ["QNAP", "qnap"], ["Zoom", "zoom"], ["7-Zip", "7-zip"], ["WinRAR", "rarlab|winrar"], ["TeamViewer", "teamviewer"], ["AnyDesk", "anydesk"], ["ScreenConnect", "screenconnect"]];
-const DEF_STACK = "microsoft, chrome, fortinet, watchguard, draytek, ubiquiti|unifi|ui, sonicwall, citrix, ivanti, cisco, vmware, veeam, connectwise, apple, teamviewer";
+const CURATED = [["Microsoft", "microsoft"], ["Google Chrome", "chrome"], ["Apple", "apple"], ["Mozilla Firefox", "firefox"], ["Adobe", "adobe"], ["Fortinet", "fortinet"], ["WatchGuard", "watchguard"], ["DrayTek", "draytek"], ["Ubiquiti UniFi", "ubiquiti|unifi|ui"], ["SonicWall", "sonicwall"], ["Cisco", "cisco"], ["Palo Alto", "paloaltonetworks|palo alto"], ["Sophos", "sophos"], ["Check Point", "checkpoint|check point"], ["Juniper", "juniper"], ["Citrix", "citrix"], ["Ivanti", "ivanti"], ["VMware", "vmware"], ["Veeam", "veeam"], ["ConnectWise", "connectwise"], ["Kaseya", "kaseya"], ["N-able", "n-able|nable"], ["SolarWinds", "solarwinds"], ["ManageEngine", "manageengine|zohocorp"], ["Atlassian", "atlassian"], ["Oracle Java", "oracle|java"], ["Zyxel", "zyxel"], ["Netgear", "netgear"], ["TP-Link", "tp-link|tplink"], ["HP", "hp|hpe"], ["Dell", "dell"], ["Lenovo", "lenovo"], ["Synology", "synology"], ["QNAP", "qnap"], ["Zoom", "zoom"], ["7-Zip", "7-zip"], ["WinRAR", "rarlab|winrar"], ["TeamViewer", "teamviewer"], ["AnyDesk", "anydesk"], ["ScreenConnect", "screenconnect"], ["Splashtop", "splashtop"], ["Datto", "datto"], ["Acronis", "acronis"], ["Barracuda", "barracuda"], ["Redstor", "redstor"]];
+const DEF_STACK = "microsoft, chrome, apple, citrix, ivanti, vmware, fortinet, watchguard, sonicwall, draytek, ubiquiti|unifi|ui, cisco, connectwise, teamviewer, anydesk, screenconnect, splashtop, n-able|nable, kaseya, veeam, barracuda, redstor, synology, qnap, acronis, datto";
 let STK = new Set();
 function watchTerms(){ return Array.from(STK); }
 const aln = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -1832,10 +1846,12 @@ window.addEventListener("hashchange", route);
 function openSettings(){ $("optsBox").hidden = false; $("optsBox").open = true; try { $("optsBox").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(x){} }
 $("setBtn").addEventListener("click", () => { if ($("optsBox").hidden) openSettings(); else $("optsBox").hidden = true; });
 $("list").addEventListener("toggle", (e) => {
-  const d = e.target; if (!d.classList || !d.classList.contains("vgrp")) return;
+  const d = e.target; if (!d.classList) return;
+  if (d.classList.contains("ogrp")){ OTHER.open = d.open; return; }
+  if (!d.classList.contains("vgrp")) return;
   const k = d.dataset.g;
-  if (d.open){ if (!OPENG.has(k)){ OPENG.add(k); const it = filtered().filter((i) => vkey(i) === k); d.querySelector(".vbody").innerHTML = it.slice(0, 100).map(card).join("") + (it.length > 100 ? `<div class="empty">+${it.length - 100} more, narrow with search or filters.</div>` : ""); } }
-  else OPENG.delete(k);
+  if (d.open){ CLOSEDG.delete(k); OPENG.add(k); if (!d.querySelector(".vbody").children.length){ const it = filtered().filter((i) => vkey(i) === k); d.querySelector(".vbody").innerHTML = it.slice(0, 100).map(card).join("") + (it.length > 100 ? `<div class="empty">+${it.length - 100} more, narrow with search or filters.</div>` : ""); } }
+  else { OPENG.delete(k); CLOSEDG.add(k); }
 }, true);
 $("fGroup").addEventListener("click", () => { GROUP = !GROUP; LS.set("sw-vuln-group", GROUP ? "1" : "0"); render(); });
 $("moreBtnF").addEventListener("click", () => { $("moreF").hidden = !$("moreF").hidden; render(); });
@@ -1881,7 +1897,7 @@ $("stackSheet").addEventListener("click", (e) => { if (e.target.id === "stackShe
 /* init */
 $("watch").value = LS.get("sw-vuln-watch", DEF_STACK);
 STK = new Set($("watch").value.toLowerCase().split(",").map((x) => x.trim()).filter(Boolean));
-if (!LS.get("sw-vuln-tvadd", "")){ LS.set("sw-vuln-tvadd", "1"); if (!STK.has("teamviewer")){ STK.add("teamviewer"); const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); } }
+if (!LS.get("sw-vuln-stk2", "")){ LS.set("sw-vuln-stk2", "1"); const n0 = STK.size; DEF_STACK.split(",").map((x) => x.trim()).forEach((x) => STK.add(x)); if (STK.size !== n0){ const v = Array.from(STK).join(", "); $("watch").value = v; LS.set("sw-vuln-watch", v); } }
 stackSum();
 $("mailTo").value = LS.get("sw-vuln-mail", "");
 $("nvdKey").value = LS.get("sw-vuln-nvdkey", "");
