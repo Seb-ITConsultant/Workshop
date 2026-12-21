@@ -609,7 +609,8 @@ function saveDone(){ JS("sw-vuln-done", DONE); }
 let SENT = {};
 const SYNC = { on: false };
 async function syncFetch(method, url, body){
-  const r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin" });
+  let r; try { r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin", redirect: "manual" }); } catch(e){ throw new Error("could not reach the site, check your connection and try again"); }
+  if (r.type === "opaqueredirect" || r.status === 401 || r.status === 302) throw new Error("signed out");
   const ct = r.headers.get("content-type") || "";
   if (r.redirected || (r.status === 200 && !/json/.test(ct) && method === "GET")) throw new Error("signed out");
   if (r.status === 204) return {};
@@ -624,7 +625,11 @@ async function sentLoad(){
 setInterval(() => { if (document.visibilityState === "visible" && SYNC.on) sentLoad(); }, 5 * 60000);
 /* email alert settings */
 const EA = { st: null };
+const SIGNIN = `<a href="/.auth/login/aad?post_login_redirect_uri=/vuln-alerts.html%23all-vendors">Sign in</a>`;
+async function signedIn(){ try { const r = await fetch("/.auth/me", { credentials: "same-origin" }); const j = await r.json(); return !!(j && j.clientPrincipal); } catch(e){ return false; } }
 async function eaLoad(){
+  if (!(await signedIn())){ EA.st = null; $("eaHint").innerHTML = `Email alert status and the test button are only for the site owner. ${SIGNIN} if that is you.`; $("eaTest").hidden = true; return; }
+  $("eaTest").hidden = false;
   try {
     const j = await syncFetch("GET", "/api/vulnalertcfg");
     EA.st = j; eaPaint();
@@ -1895,7 +1900,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && NOC.on && location.hash !== "#noc") nocClose(); });
 $("invFile").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) onInvFile(f); e.target.value = ""; });
 $("invClear").addEventListener("click", () => { INV = null; try { localStorage.removeItem("sw-vuln-inv"); } catch(x){} buildIdx(); enrich(); F.inv = false; render(); paintInv(); });
-$("eaTest").addEventListener("click", async () => { $("eaTest").disabled = true; try { const j = await syncFetch("POST", "/api/vulnalertcfg", { test: true }); toast("Test email sent to " + j.to.join(", ") + " (" + j.cve + ")"); } catch(e){ toast("Test failed: " + e.message); } $("eaTest").disabled = false; });
+$("eaTest").addEventListener("click", async () => { $("eaTest").disabled = true; try { const j = await syncFetch("POST", "/api/vulnalertcfg", { test: true }); toast("Test email sent to " + j.to.join(", ") + " (" + j.cve + ")"); } catch(e){ if (e.message === "signed out") { toast("Sign in first to send a test email"); eaLoad(); } else toast("Test failed: " + e.message); } $("eaTest").disabled = false; });
 $("expDone").addEventListener("click", () => { const t = JSON.stringify({ v: 1, exported: new Date().toISOString(), done: DONE }, null, 1); copy(t, "Dealt with list copied and downloaded"); download("vuln-dealt-with-" + today() + ".json", t); });
 $("impDone").addEventListener("click", () => $("impFile").click());
 $("impFile").addEventListener("change", async (e) => {
@@ -1940,7 +1945,7 @@ $("ptMail").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothi
 window.addEventListener("hashchange", route);
 
 /* settings, menus and stack chooser */
-function openSettings(){ $("optsBox").hidden = false; $("optsBox").open = true; try { $("optsBox").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(x){} }
+function openSettings(){ $("optsBox").hidden = false; $("optsBox").open = true; eaLoad(); try { $("optsBox").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(x){} }
 $("setBtn").addEventListener("click", () => { if ($("optsBox").hidden) openSettings(); else $("optsBox").hidden = true; });
 $("list").addEventListener("toggle", (e) => {
   const d = e.target; if (!d.classList) return;
