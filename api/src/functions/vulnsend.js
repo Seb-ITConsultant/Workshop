@@ -1,6 +1,7 @@
 // POST /api/vulnsend { to, subject, text } -> sends "Email details" straight from the site through Azure Communication Services.
 // Signed-in users only (route role "authenticated"), and only to allowed addresses so the site can't be used to email anyone:
-//   VULN_SEND_ALLOW (comma separated addresses or @domain entries), plus VULN_ALERT_TO, are the only recipients accepted.
+//   the signed-in user's own email, VULN_SEND_ALLOW (comma separated addresses or @domain entries) and VULN_ALERT_TO are the only recipients accepted.
+//   With no "to", it sends to the signed-in user's own email.
 // Nothing is stored: the text is formatted and sent, then forgotten.
 const { app } = require("@azure/functions");
 const LIM = require("../lib/limit.js");
@@ -45,18 +46,20 @@ app.http("vulnsend", {
     const p = who(req);
     if (!p) return { status: 401, jsonBody: { error: "Sign in first" } };
     if (!team(p.userDetails)) return { status: 403, jsonBody: { error: "Your account is not allowed to send" } };
-    const list = allowList();
-    if (req.method === "GET") return { jsonBody: { ready: mailReady(), allowed: list.length > 0 } };
+    const me = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(p.userDetails || "")) ? String(p.userDetails).toLowerCase() : "";
+    const list = allowList().concat(me ? [me] : []);
+    if (req.method === "GET") return { jsonBody: { ready: mailReady(), me } };
     if (!mailReady()) return { status: 503, jsonBody: { error: "Email sending is not set up in Azure yet" } };
     const rl = LIM.take("send:" + String(p.userId || p.userDetails), 30, 0.5, 1);
     if (!rl.ok) return { status: 429, jsonBody: { error: "Too many emails, try again in " + Math.ceil(rl.retry / 60) + " minutes" } };
     let b = {}; try { b = await req.json(); } catch (e) {}
-    const to = String(b.to || "").split(/[,;\s]+/).filter(Boolean);
+    let to = String(b.to || "").split(/[,;\s]+/).filter(Boolean);
+    if (!to.length && me) to = [me];
     const subject = String(b.subject || "").replace(/[\r\n]+/g, " ").slice(0, 200);
     const text = String(b.text || "").slice(0, 30000);
     if (!to.length || to.length > 3 || !to.every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))) return { status: 400, jsonBody: { error: "Enter up to 3 valid email addresses" } };
     const bad = to.filter((x) => !allowed(x, list));
-    if (bad.length) return { status: 403, jsonBody: { error: bad.join(", ") + " is not on the allowed list. Add it to VULN_SEND_ALLOW in Azure (or use your mail app)." } };
+    if (bad.length) return { status: 403, jsonBody: { error: bad.join(", ") + " is not on the allowed list. You can send to your own sign-in email" + (me ? " (" + me + ")" : "") + ", or add the address to VULN_SEND_ALLOW in Azure." } };
     if (!subject || !text) return { status: 400, jsonBody: { error: "Nothing to send" } };
     const site = String(process.env.VULN_SITE_URL || "https://www.sebit.uk").replace(/\/+$/, "");
     try {
