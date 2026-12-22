@@ -9,7 +9,8 @@ const { listSent } = require("../lib/store.js");
 const { mailReady, recipients } = require("../lib/mail.js");
 
 function safeEq(a, b) { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); }
-const siteOf = (req) => "https://" + String(req.headers.get("x-forwarded-host") || req.headers.get("host") || "www.sebit.uk").split(",")[0].trim();
+// Links in emails always point at the public site (the host header behind Azure is an internal name). Override with VULN_SITE_URL if the site moves.
+const siteOf = () => String(process.env.VULN_SITE_URL || "https://www.sebit.uk").replace(/\/+$/, "");
 function who(req) { try { return String(JSON.parse(Buffer.from(req.headers.get("x-ms-client-principal") || "", "base64").toString("utf8")).userDetails || ""); } catch (e) { return ""; } }
 function team(user) { const allow = String(process.env.VULN_TEAM || "").toLowerCase().split(/[,;\s]+/).filter(Boolean); return !allow.length || allow.includes(user.toLowerCase()); }
 const mask = (e) => e.replace(/^(.).*(@.*)$/, "$1***$2");

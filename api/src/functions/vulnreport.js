@@ -83,7 +83,7 @@ app.http("vulnreport", {
     }
     const rl = LIM.take("repok", 6, 2, 1);
     if (!rl.ok) return { status: 429, jsonBody: { error: "Slow down, try again in " + rl.retry + " seconds" } };
-    const site = "https://" + (req.headers.get("x-forwarded-host") || req.headers.get("host") || "www.sebit.uk").split(",")[0].trim();
+    const site = String(process.env.VULN_SITE_URL || "https://www.sebit.uk").replace(/\/+$/, "");
     try {
       const rep = await buildReport(site);
       if (req.method === "GET") return { body: rep.html, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } };
