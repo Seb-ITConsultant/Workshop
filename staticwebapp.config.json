@@ -81,6 +81,12 @@
       ]
     },
     {
+      "route": "/api/vulnsend",
+      "allowedRoles": [
+        "authenticated"
+      ]
+    },
+    {
       "route": "/api/*",
       "allowedRoles": [
         "anonymous"

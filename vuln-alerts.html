@@ -102,7 +102,7 @@ details.opts summary{cursor:pointer;font-weight:600}
   <div class="optgrid">
     <div class="f"><label>My stack</label><div class="hint" id="stackSum"></div><div class="row"><button class="btn" id="stackEdit2">Choose my stack</button></div><input id="watch" type="hidden"></div>
     <div class="f" id="invBox"><label for="invFile">Inventory match <span class="hint" id="invSum">(none loaded)</span></label><input id="invFile" type="file" accept=".csv,.txt,.xlsx,.xls" style="padding:8px"><span class="hint" id="invStat">System Scout, PDQ or Lansweeper CSV or Excel export. Kept in this browser only.</span><div class="row"><button class="btn" id="invClear">Clear inventory</button></div></div>
-    <div class="f"><label for="mailTo">Alert email address (ticket system or inbox)</label><input id="mailTo" type="email" placeholder="servicedesk@example.com"><span class="hint">Used by the Email buttons, opens your mail app ready to send.</span></div>
+    <div class="f"><label for="mailTo">Alert email address (ticket system or inbox)</label><input id="mailTo" type="email" placeholder="servicedesk@example.com"><div class="sendvia" role="radiogroup" aria-label="How Email details sends"><label><input type="radio" name="sendVia" value="app" checked> Open my mail app</label><label><input type="radio" name="sendVia" value="site"> Send from the site</label></div><span class="hint" id="sendHint">Email details opens your mail app ready to send.</span></div>
     <div class="f"><label for="nvdKey">NVD API key (optional, faster)</label><input id="nvdKey" type="password" autocomplete="off"><span class="hint">Free from nvd.nist.gov. Stored in this browser only.</span></div>
     <div class="f"><label>Auto-refresh and alerts</label>
       <label class="ck"><input type="checkbox" id="autoRef"> Auto-refresh every 60 minutes while open</label>
@@ -236,6 +236,8 @@ details.legend summary{cursor:pointer;font-weight:600}
 .vgrp[open]>summary::after{content:"\25B4"}
 .vgrp>summary b{font-size:16px}
 .ptact{margin:4px 14px 8px;display:flex;gap:8px;flex-wrap:wrap}
+.sendvia{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 2px;font-size:14px}
+.sendvia label{display:flex;align-items:center;gap:6px;cursor:pointer}
 .vquiet{flex-basis:100%;margin-top:4px}
 .ghead{font-size:13px;font-weight:600;color:var(--mute);margin:4px 2px -4px}
 .ogrp{border:1px dashed var(--line);border-radius:10px}
@@ -1471,9 +1473,23 @@ function ticket(it){
 }
 function subj(it){ return "[" + tierOf(it.tier).n + "] " + it.id + (nick(it.id) ? " " + nick(it.id) : "") + " " + prodName(it) + (it.kev ? " (actively exploited)" : ""); }
 
-function mail(subject, body){
+function sendVia(){ return LS.get("sw-vuln-sendvia", "app") === "site" ? "site" : "app"; }
+function sendHint(){
+  const site = sendVia() === "site";
+  $("sendHint").innerHTML = site ? `Email details is sent straight from the site to this address (signed-in owner only, and the address must be on the allowed list in Azure: VULN_ALERT_TO or VULN_SEND_ALLOW). Nothing is stored.` : "Email details opens your mail app ready to send.";
+}
+document.querySelectorAll("input[name=sendVia]").forEach((r) => { r.checked = r.value === sendVia(); r.addEventListener("change", () => { if (r.checked){ LS.set("sw-vuln-sendvia", r.value); sendHint(); } }); });
+async function mail(subject, body){
   const to = $("mailTo").value.trim();
   if (!to){ openSettings(); $("mailTo").focus(); toast("Enter an alert email address in Settings first"); return; }
+  if (sendVia() === "site"){
+    toast("Sending...");
+    try { await syncFetch("POST", "/api/vulnsend", { to, subject, text: body }); toast("Sent to " + to); return; }
+    catch(e){
+      if (e.message === "signed out"){ toast("Sign in to send from the site. Opening your mail app instead."); }
+      else { toast("Not sent: " + e.message); return; }
+    }
+  }
   let b = body;
   const MAX = 6000;
   if (encodeURIComponent(b).length > MAX){
@@ -1945,6 +1961,7 @@ $("ptMail").addEventListener("click", () => { if (!PT.rows.length){ toast("Nothi
 window.addEventListener("hashchange", route);
 
 /* settings, menus and stack chooser */
+sendHint();
 function openSettings(){ $("optsBox").hidden = false; $("optsBox").open = true; eaLoad(); try { $("optsBox").scrollIntoView({ behavior: "smooth", block: "start" }); } catch(x){} }
 $("setBtn").addEventListener("click", () => { if ($("optsBox").hidden) openSettings(); else $("optsBox").hidden = true; });
 $("list").addEventListener("toggle", (e) => {
