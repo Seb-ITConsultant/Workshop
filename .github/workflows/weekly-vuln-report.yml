@@ -1,8 +1,8 @@
 name: Weekly ACT NOW summary
-# Every Tuesday morning. Uses the same VULN_ALERT_KEY secret as the ACT NOW alert emails.
+# Every Wednesday morning, after Microsoft Patch Tuesday (second Tuesday, 18:00 UK). Uses the same VULN_ALERT_KEY secret as the ACT NOW alert emails.
 on:
   schedule:
-    - cron: "41 7 * * 2"   # Tuesdays 07:41 UTC (07:41 UK in winter, 08:41 in summer)
+    - cron: "41 7 * * 3"   # Wednesdays 07:41 UTC (07:41 UK in winter, 08:41 in summer), so Patch Tuesday (18:00 UK) is included
   workflow_dispatch: {}     # "Run workflow" button for a test send
 jobs:
   send:
