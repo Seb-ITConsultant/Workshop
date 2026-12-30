@@ -1148,7 +1148,7 @@ function enrich(){
     const d = (it.desc || "").toLowerCase();
     it.linux = isLinux(it);
     it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*").map(vcanon)));
-    const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean).concat((it.vset || []).map(aln)).concat((it.prods || []).map((p) => aln(p.vendor))));
+    const tokens = new Set((it.vset || []).map(aln).concat((it.prods || []).map((p) => aln(p.vendor))).concat([aln(it.kvendor), aln(it.vendor)]).filter(Boolean));
     const nw = names.split(/[^a-z0-9]+/).filter(Boolean);
     const nameAln = new Set(nw);
     for (let i = 0; i < nw.length; i++){ if (nw[i + 1]) nameAln.add(nw[i] + nw[i + 1]); if (nw[i + 2]) nameAln.add(nw[i] + nw[i + 1] + nw[i + 2]); }

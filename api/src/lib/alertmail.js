@@ -13,7 +13,8 @@ function isLinux(a) {
 // Same matching as the page's My stack
 function stackHit(a, terms) {
   const names = [a.vendor, a.product].concat(a.products.map((p) => p.vendor + " " + p.product)).concat([a._raw.kvendor || "", a._raw.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
-  const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean));
+  // Short names like "ui" or "qnap" only match the vendor, never a word in a product name ("Nginx UI")
+  const tokens = new Set([a.vendor, a._raw.kvendor].concat(a.products.map((p) => p.vendor)).map((x) => aln(x)).filter(Boolean));
   const nw = names.split(/[^a-z0-9]+/).filter(Boolean);
   const nameAln = new Set(nw);
   for (let i = 0; i < nw.length; i++) { if (nw[i + 1]) nameAln.add(nw[i] + nw[i + 1]); if (nw[i + 2]) nameAln.add(nw[i] + nw[i + 1] + nw[i + 2]); }
