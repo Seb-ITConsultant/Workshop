@@ -14,11 +14,13 @@ function isLinux(a) {
 function stackHit(a, terms) {
   const names = [a.vendor, a.product].concat(a.products.map((p) => p.vendor + " " + p.product)).concat([a._raw.kvendor || "", a._raw.kproduct || ""]).join(" ").toLowerCase().replace(/_/g, " ");
   const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean));
-  const nameAln = aln(names);
+  const nw = names.split(/[^a-z0-9]+/).filter(Boolean);
+  const nameAln = new Set(nw);
+  for (let i = 0; i < nw.length; i++) { if (nw[i + 1]) nameAln.add(nw[i] + nw[i + 1]); if (nw[i + 2]) nameAln.add(nw[i] + nw[i + 1] + nw[i + 2]); }
   return terms.some((entry) => String(entry).split("|").map((x) => x.trim()).filter(Boolean).some((x) => {
     const t = aln(x); if (!t) return false;
     if (t.length < 5) return tokens.has(t);
-    if (nameAln.includes(t)) return true;
+    if (nameAln.has(t)) return true;
     return x.length >= 5 && new RegExp("\\b" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(a.description || "");
   }));
 }

@@ -1127,7 +1127,7 @@ function entryHit(entry, nameAln, tokens, desc){
   return aliases(entry).some((a) => {
     const t = aln(a); if (!t) return false;
     if (t.length < 5) return tokens.has(t);
-    if (nameAln.includes(t)) return true;
+    if (nameAln.has(t)) return true;
     return a.length >= 5 && new RegExp("\\b" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(desc);
   });
 }
@@ -1149,7 +1149,10 @@ function enrich(){
     it.linux = isLinux(it);
     it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*").map(vcanon)));
     const tokens = new Set(names.split(/[^a-z0-9]+/).filter(Boolean).concat((it.vset || []).map(aln)).concat((it.prods || []).map((p) => aln(p.vendor))));
-    const nameAln = aln(names);
+    const nw = names.split(/[^a-z0-9]+/).filter(Boolean);
+    const nameAln = new Set(nw);
+    for (let i = 0; i < nw.length; i++){ if (nw[i + 1]) nameAln.add(nw[i] + nw[i + 1]); if (nw[i + 2]) nameAln.add(nw[i] + nw[i + 1] + nw[i + 2]); }
+    (it.vset || []).forEach((v) => nameAln.add(aln(v)));
     it.stack = t.some((x) => entryHit(x, nameAln, tokens, it.desc || ""));
     it.fixes = fixLinks(it);
     it.isNew = !FIRST_VISIT && !PREV_SEEN.has(it.id);
