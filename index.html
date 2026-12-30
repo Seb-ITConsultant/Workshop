@@ -226,6 +226,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
     <div class="whats-new" id="whats-new">
       <div class="whats-new-title">✨ What's new</div>
       <ul>
+        <li><span class="wn-date">Dec 2026</span><span><strong style="color:var(--text2);">Seb's Arcade</strong>: two 16-bit style browser games for IT engineers, Packet Storm and Ticket Rage. Open to everyone. <a href="#arcade">See it below &darr;</a></span></li>
         <li><span class="wn-date">Dec 2026</span><span><strong style="color:var(--text2);">Seb's Vulnerability Alerts</strong>: live CVE, exploit and advisory feed (CISA KEV, NVD, EPSS, NCSC and vendor PSIRTs), rated by real-world risk, with inventory matching, ticket-ready emails, a NOC wall view and Patch Tuesday KBs. <a href="#vuln-alerts">See it below &darr;</a></span></li>
       </ul>
     </div>
@@ -262,7 +263,7 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
         The sign-in is handled entirely by Microsoft: this website never sees, receives or stores your password.
         Microsoft only confirms who you are, and that is used purely to decide which pages you're allowed to open.
         Nothing about how the tools work changes: they still run in your browser, as described above (Vulnerability Alerts also uses the site's server for public feeds, as noted).
-        The Wee Dram boat app and Vulnerability Alerts are open to everyone and need no sign-in.
+        The Wee Dram boat app, Vulnerability Alerts and the Arcade are open to everyone and need no sign-in.
       </div>
       <div id="auth-box" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
         <a id="auth-login" href="/.auth/login/aad?post_login_redirect_uri=/" style="display:none;align-items:center;gap:7px;background:var(--blue);color:#fff;border:none;border-radius:9px;padding:9px 16px;font-size:.82rem;font-weight:600;text-decoration:none;">Sign in with Microsoft</a>
@@ -517,6 +518,29 @@ main{max-width:1100px;margin:0 auto;padding:40px 24px 80px}
     </div>
   </div>
 
+  <!-- ── BREAK ROOM ── -->
+  <div class="section">
+    <div class="section-header">
+      <div class="section-label">🕹️ Break Room</div>
+      <div class="section-who">For when the queue is finally empty, or when it really isn't.</div>
+    </div>
+    <div class="section-divider"></div>
+    <div class="card-grid">
+
+      <a href="arcade.html" class="card" id="arcade">
+        <div class="card-top">
+          <div class="card-icon" style="background:#f5f3ff">🎮</div>
+          <div class="card-title">Seb's Arcade</div>
+        </div>
+        <p class="card-desc">Two 16-bit style games in one page. Blast malware across the LAN in Packet Storm, or fight angry tickets with combos and a Cat6 whip in Ticket Rage. Pick your character and support level. Works with keyboard, touch or gamepad.</p>
+        <p class="card-desc" style="margin-top:6px;font-size:.75rem"><b>Open to everyone, no sign-in needed.</b> High scores stay in your browser.</p>
+        <span class="card-tag tag-purple">Games</span>
+        <span class="card-tag tag-green">No sign-in</span>
+      </a>
+
+    </div>
+  </div>
+
 </main>
 <footer style="text-align:center;padding:20px 24px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);font-family:var(--font);">
   Built by <strong style="color:var(--text2);">Sebastian Hanney</strong> &mdash; Seb's Workshop
@@ -549,7 +573,7 @@ function toggleTheme(){
       logout.style.display='inline';
       login.style.display='none';
     } else {
-      status.textContent='Not signed in. The boat app is open to all; the tools need a sign-in.';
+      status.textContent='Not signed in. The boat app, Vulnerability Alerts and the Arcade are open to all; the other tools need a sign-in.';
       login.style.display='inline-flex';
       logout.style.display='none';
     }

@@ -39,6 +39,18 @@
       ]
     },
     {
+      "route": "/arcade",
+      "allowedRoles": [
+        "anonymous"
+      ]
+    },
+    {
+      "route": "/arcade.html",
+      "allowedRoles": [
+        "anonymous"
+      ]
+    },
+    {
       "route": "/api-docs.html",
       "allowedRoles": [
         "anonymous"
