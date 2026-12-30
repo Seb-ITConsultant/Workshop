@@ -1123,6 +1123,14 @@ let STK = new Set();
 function watchTerms(){ return Array.from(STK); }
 const aln = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 function aliases(entry){ return String(entry).split("|").map((a) => a.trim()).filter(Boolean); }
+// Words a stack entry can match: any part of a vendor name, or the start of a product name ("chrome" matches Google Chrome, not "Extension for Chrome")
+function stackGrams(vendors, products){
+  const g = new Set();
+  const words = (x) => String(x || "").toLowerCase().replace(/_/g, " ").split(/[^a-z0-9]+/).filter(Boolean);
+  vendors.forEach((v) => { const w = words(v); w.forEach((x, i) => { g.add(x); if (w[i + 1]) g.add(x + w[i + 1]); if (w[i + 2]) g.add(x + w[i + 1] + w[i + 2]); }); if (w.length) g.add(w.join("")); });
+  products.forEach((p) => { const w = words(p); if (w[0]) g.add(w[0]); if (w[1]) g.add(w[0] + w[1]); if (w[2]) g.add(w[0] + w[1] + w[2]); });
+  return g;
+}
 function entryHit(entry, nameAln, tokens, desc){
   return aliases(entry).some((a) => {
     const t = aln(a); if (!t) return false;
@@ -1149,10 +1157,7 @@ function enrich(){
     it.linux = isLinux(it);
     it.vset = Array.from(new Set((it.prods || []).map((p) => vname(p.vendor)).concat([vname(it.vendor), vname(it.kvendor)]).filter((x) => x && x !== "*").map(vcanon)));
     const tokens = new Set((it.vset || []).map(aln).concat((it.prods || []).map((p) => aln(p.vendor))).concat([aln(it.kvendor), aln(it.vendor)]).filter(Boolean));
-    const nw = names.split(/[^a-z0-9]+/).filter(Boolean);
-    const nameAln = new Set(nw);
-    for (let i = 0; i < nw.length; i++){ if (nw[i + 1]) nameAln.add(nw[i] + nw[i + 1]); if (nw[i + 2]) nameAln.add(nw[i] + nw[i + 1] + nw[i + 2]); }
-    (it.vset || []).forEach((v) => nameAln.add(aln(v)));
+    const nameAln = stackGrams((it.prods || []).map((p) => p.vendor).concat([it.vendor, it.kvendor], it.vset || []), (it.prods || []).map((p) => p.product).concat([it.product, it.kproduct]));
     it.stack = t.some((x) => entryHit(x, nameAln, tokens, it.desc || ""));
     it.fixes = fixLinks(it);
     it.isNew = !FIRST_VISIT && !PREV_SEEN.has(it.id);

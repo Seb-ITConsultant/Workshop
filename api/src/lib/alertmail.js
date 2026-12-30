@@ -16,8 +16,11 @@ function stackHit(a, terms) {
   // Short names like "ui" or "qnap" only match the vendor, never a word in a product name ("Nginx UI")
   const tokens = new Set([a.vendor, a._raw.kvendor].concat(a.products.map((p) => p.vendor)).map((x) => aln(x)).filter(Boolean));
   const nw = names.split(/[^a-z0-9]+/).filter(Boolean);
-  const nameAln = new Set(nw);
-  for (let i = 0; i < nw.length; i++) { if (nw[i + 1]) nameAln.add(nw[i] + nw[i + 1]); if (nw[i + 2]) nameAln.add(nw[i] + nw[i + 1] + nw[i + 2]); }
+  // Any part of a vendor name, or the start of a product name ("chrome" matches Google Chrome, not "Extension for Chrome")
+  const nameAln = new Set();
+  const words = (x) => String(x || "").toLowerCase().replace(/_/g, " ").split(/[^a-z0-9]+/).filter(Boolean);
+  [a.vendor, a._raw.kvendor].concat(a.products.map((p) => p.vendor)).forEach((v) => { const w = words(v); w.forEach((x, i) => { nameAln.add(x); if (w[i + 1]) nameAln.add(x + w[i + 1]); if (w[i + 2]) nameAln.add(x + w[i + 1] + w[i + 2]); }); if (w.length) nameAln.add(w.join("")); });
+  [a.product, a._raw.kproduct].concat(a.products.map((p) => p.product)).forEach((p) => { const w = words(p); if (w[0]) nameAln.add(w[0]); if (w[1]) nameAln.add(w[0] + w[1]); if (w[2]) nameAln.add(w[0] + w[1] + w[2]); });
   return terms.some((entry) => String(entry).split("|").map((x) => x.trim()).filter(Boolean).some((x) => {
     const t = aln(x); if (!t) return false;
     if (t.length < 5) return tokens.has(t);
