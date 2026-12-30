@@ -1128,7 +1128,7 @@ function entryHit(entry, nameAln, tokens, desc){
     const t = aln(a); if (!t) return false;
     if (t.length < 5) return tokens.has(t);
     if (nameAln.has(t)) return true;
-    return a.length >= 5 && new RegExp("\\b" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(desc);
+    return !nameAln.size && a.length >= 5 && new RegExp("\\b" + a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(desc);
   });
 }
 function entryVendor(entry, v){ const va = aln(v); return aliases(entry).some((a) => { const t = aln(a); return t && (t.length < 5 ? va === t || v.split(" ").includes(t) : (va.includes(t) || (va.length >= 5 && t.includes(va)))); }); }

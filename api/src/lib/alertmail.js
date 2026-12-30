@@ -21,7 +21,8 @@ function stackHit(a, terms) {
     const t = aln(x); if (!t) return false;
     if (t.length < 5) return tokens.has(t);
     if (nameAln.has(t)) return true;
-    return x.length >= 5 && new RegExp("\\b" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(a.description || "");
+    // Description only when the alert has no vendor or product data, so passing mentions ("Sign in with Apple") don't count
+    return !nw.length && x.length >= 5 && new RegExp("\\b" + x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(a.description || "");
   }));
 }
 // Settings come from app settings only, so nothing chosen on the page is stored on the site.
