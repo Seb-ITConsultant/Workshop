@@ -87,10 +87,39 @@ function parseCpes(cfgs) {
   return Array.from(prods.values()).slice(0, 20);
 }
 
+// New CVEs that NVD has not analysed yet have no CPE configurations, only the vendor's own "affected" list (CNA data).
+// Use it so brand-new alerts still get a vendor, products and fixed versions.
+function parseAffected(aff) {
+  const prods = new Map();
+  const slug = (x) => String(x || "").toLowerCase().replace(/[,.()]/g, " ").replace(/\s+/g, " ").trim().replace(/ (inc|incorporated|ltd|limited|llc|corp|corporation|co|gmbh|ag|sa|plc)$/, "").replace(/ /g, "_");
+  (aff || []).forEach((a) => (a.affectedData || []).forEach((d) => {
+    const cpe = String((d.cpes || [])[0] || "").split(":");
+    const vendor = cpe[3] && cpe[3] !== "*" ? cpe[3] : slug(d.vendor);
+    const product = cpe[4] && cpe[4] !== "*" ? cpe[4] : slug(d.product);
+    if (!vendor || vendor === "n/a") return;
+    const key = vendor + ":" + product;
+    if (!prods.has(key)) prods.set(key, { vendor, product, ranges: [], raw: [] });
+    const e = prods.get(key);
+    (d.versions || []).filter((x) => (x.status || "affected") === "affected").forEach((x) => {
+      const from = x.version && x.version !== "0" && x.version !== "*" ? x.version : "";
+      const raw = { si: (x.lessThan || x.lessThanOrEqual) ? from : "", se: "", ei: x.lessThanOrEqual || "", ee: x.lessThan || "", v: (!x.lessThan && !x.lessThanOrEqual) ? from : "" };
+      let r = "";
+      if (raw.si) r += "from " + raw.si + " ";
+      if (raw.ee) r += "before " + raw.ee + " (fixed in " + raw.ee + ")";
+      else if (raw.ei) r += "up to and including " + raw.ei;
+      else if (raw.v) r += "version " + raw.v;
+      r = r.trim();
+      if (e.raw.length < 12) e.raw.push(raw);
+      if (r && e.ranges.length < 6 && !e.ranges.includes(r)) e.ranges.push(r);
+    });
+  }));
+  return Array.from(prods.values()).slice(0, 20);
+}
 function fromNvd(v) {
   const c = v.cve || {};
   const desc = ((c.descriptions || []).find((d) => d.lang === "en") || {}).value || "";
-  const prods = parseCpes(c.configurations);
+  let prods = parseCpes(c.configurations);
+  if (!prods.length) prods = parseAffected(c.affected);
   return {
     id: c.id, pub: c.published, status: c.vulnStatus || "",
     desc: desc.slice(0, 900), cvss: pickCvss(c.metrics), prods,
